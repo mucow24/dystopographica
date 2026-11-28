@@ -43,8 +43,10 @@ in this file are the whole gate. Never push with `--no-verify`.
 2. Check that the local branch is pushed and its HEAD equals `headRefOid`.
 3. Check that the tests passed on that commit. There is no CI to ask, so
    check the push gate instead; if either check fails, say so and stop:
-   - `git config core.hooksPath` ends in `.githooks`, so the push ran the
-     tests.
+   - `git rev-parse --git-path hooks` names a folder that holds this
+     repository's `pre-push` hook, so the push ran the tests. Look at the
+     file: `core.hooksPath` can point at a folder that does not exist, and
+     git then pushes without running anything.
    - `git status --porcelain` is empty. The hook tests the working tree,
      not the commit, so a dirty tree means the tests ran on something
      other than what was pushed.
