@@ -63,6 +63,7 @@ verdict if there is one, and the URL of the comment you posted.
 6. Beyond the full run, run whatever settles a question a careful read
    cannot: a `Cli` entry point, or `RenderLandscape` to look at a result.
 7. Post the review comment and decide what happens next (see "Deciding").
+8. Delete the copied Unity project (see "Running the tests").
 
 ## Running the tests
 
@@ -92,12 +93,21 @@ pwsh tools/dev.ps1 test
   alone.
 - The copy brings along whatever mods Mike has made in the main checkout.
   Leave them alone.
-- Run the tests again in pass 2 if the author pushed new commits: check
-  out the new head first, then run `pwsh tools/dev.ps1 test`. The copy
-  does not need repeating.
+- In pass 2, check out the new head first, then copy and run again.
 
-The copied files are git-ignored and stay in your worktree; they are not a
-change to the PR.
+The copied files are git-ignored; they are not a change to the PR.
+
+**Delete the copy before you end every turn**, whatever the verdict and
+even if the tests failed or you could not finish:
+
+```
+git clean -fdXq modkit
+```
+
+This removes only the git-ignored files under `modkit/`, which is the
+4 GB copy, and leaves the package. It takes a few seconds. Nobody cleans
+up after you, so a copy you leave behind stays on Mike's disk. If Mike
+later asks you to run something, copy again; it is quick.
 
 ## Topics
 
@@ -216,7 +226,8 @@ After the author responds (pass 2):
   settles a finding.
 - Check that the new commits did not introduce a new blocking problem and
   did not grow beyond the findings.
-- Check out the new head and run the tests again.
+- Check out the new head, copy the Unity project again and run the tests.
+  Delete the copy once the verdict is posted.
 - Everything settled: **Verdict: APPROVE**.
 - Anything else: **Verdict: NEEDS MIKE**. That includes a finding you still
   disagree on, a new blocking problem, or an always-escalate path touched by
