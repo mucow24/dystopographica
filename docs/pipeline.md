@@ -841,9 +841,31 @@ so its shape shows: a look at the result without starting the game. Its optional
 arguments are `water=normal` (the version with normal water, where the mod has
 one), `terrain=own` (keep the black terrain), `light=night`,
 `distance=<units>`, `height=<units>` (how high the camera stands; a large value
-looks down from above) and `city=yes`, which stands a few lit towers on the shore
-nearest the middle of the map and points the camera at them, to see what the water
-mirrors.
+looks down from above) and `city=yes`, which stands a few lit towers on the map's
+largest coast and points the camera at them, to see what the water mirrors.
+
+**The water test scene.** `Dystopographika > Open water test scene` opens the same
+thing in the editor, to move about in: the landscape of the mod named in the Make
+landscape window, with the custom water and its own black terrain, at night, with
+the towers. It is for working on the water's shader. The Scene view is the camera
+(right mouse button and WASD to fly, Alt and the left button to orbit); saving the
+shader redraws it; and the landscape in the scene is still the mod's prefab, so
+making the landscape again updates it. The towers stay where they were put until
+the scene is opened again. The Game view shows the same from a fixed camera.
+
+- The towers go on the largest coast: the place with level city plane as wide as
+  the row of towers and the most open water to the south of it, counted up to 30
+  units out. Of places with as much water, the one nearest the middle of the map.
+  The shore nearest the middle, which came first, was often the bank of a pond.
+- The Scene view's camera is not ours to configure. It keeps a picture of the
+  scene's colours, which the mirror image needs (§4.3), only if the project's
+  render settings say so, and the ModKit's (`URP-Balanced`) say no. So the scene
+  switches that setting on through URP's own property, in memory only, and
+  switches it off again when another scene is opened. The file is never written.
+  A test takes a picture the way the Scene view does and finds the towers' windows
+  on the water with the setting on and not with it off.
+- The menu item also switches on the Scene view's "Always Refresh", or the ripples
+  would only move while the camera does.
 
 The script wraps `Unity.exe -batchmode -quit -projectPath modkit -executeMethod ...`.
 Batch-mode notes: dialogs cannot show, which is why §4.4 pre-validates and relies on
@@ -874,6 +896,7 @@ Assets/Dystopographika/
     ModKitBridge.cs         # §4.3 step 7 and §4.4: everything that touches the ModKit
     MakeLandscapeWindow.cs  # the window: layout and input only
     Cli.cs                  # §4.6
+    WaterTestScene.cs       # §4.6: the scene for working on the water, and its parts
   Shaders/
     Water.shader            # the custom water (§4.3)
   Tests/Editor/

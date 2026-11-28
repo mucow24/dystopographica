@@ -1,0 +1,231 @@
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace Dystopographika.Tests
+{
+    /// <summary>The scene for working on the water's shader in the editor, built from a real mod.</summary>
+    public class WaterTestSceneTests
+    {
+        const string ModName = "Dystopographika Test Water Scene";
+        const int Size = 160;
+
+        // Land in the northern half and sea in the southern, 50 units across: one
+        // straight coast along the middle, facing south.
+        static void MakeACoast(bool water = true)
+        {
+            const int size = 65;
+            var values = new float[size * size];
+            for (int i = 0; i < values.Length; i++) values[i] = i / size < size / 2 ? 0.5f : 0f;
+            // One high point in the north-west corner, or the land would be the map's highest and so a hill.
+            values[0] = 1f;
+            LandscapeBuilder.Make(new LandscapeSettings
+            {
+                modName = ModName, author = "Tester", landscapeName = "Test Coast", waterPlane = water,
+                water = 0.1f, planeStart = 0.4f, planeEnd = 0.6f,
+                mapSize = 100, buildAreaShare = 1f, peakHeight = 10f, smoothing = 0f, knee = 0f,
+            }, new Heightmap(size, size, values));
+        }
+
+        // Cells are [x, z], and z grows to the north. Everything is city plane but the water given.
+        static (bool[,] plane, bool[,] water) Map(int size, params RectInt[] waters)
+        {
+            var plane = new bool[size, size];
+            var water = new bool[size, size];
+            for (int z = 0; z < size; z++)
+                for (int x = 0; x < size; x++)
+                {
+                    water[x, z] = waters.Any(w => w.Contains(new Vector2Int(x, z)));
+                    plane[x, z] = !water[x, z];
+                }
+            return (plane, water);
+        }
+
+        [TearDown]
+        public void LeaveTheSceneAndDeleteTheMod()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.DeleteAsset("Assets/" + ModName);
+        }
+
+        [Test]
+        public void LargestCoast_PrefersOpenSeaToAPondNearTheMiddle()
+        {
+            // A pond four cells from north to south just below the middle, and a sea along the southern edge.
+            var (plane, water) = Map(80, new RectInt(30, 34, 20, 4), new RectInt(0, 0, 80, 20));
+
+            Vector2Int? coast = WaterTestScene.LargestCoast(plane, water);
+
+            Assert.AreEqual(20, coast.Value.y, "the first row of land north of the sea");
+            Assert.That(coast.Value.x, Is.InRange(39, 40), "and as near the middle as that row gets");
+        }
+
+        [Test]
+        public void LargestCoast_OfTwoAsLarge_IsTheOneNearerTheMiddle()
+        {
+            // Two lakes, both deeper than counts, one in the south-west corner and one in the east.
+            var (plane, water) = Map(120, new RectInt(0, 0, 30, 40), new RectInt(70, 15, 30, 40));
+
+            Vector2Int? coast = WaterTestScene.LargestCoast(plane, water);
+
+            Assert.AreEqual(55, coast.Value.y);
+            Assert.That(coast.Value.x, Is.InRange(74, 95));
+        }
+
+        [Test]
+        public void LargestCoast_NeedsLandAsWideAsTheTowers()
+        {
+            // A sea with a pier three cells wide standing out into it.
+            var (plane, water) = Map(60, new RectInt(0, 0, 60, 30));
+            for (int z = 20; z < 30; z++)
+                for (int x = 29; x < 32; x++)
+                {
+                    water[x, z] = false;
+                    plane[x, z] = true;
+                }
+
+            Vector2Int? coast = WaterTestScene.LargestCoast(plane, water);
+
+            Assert.AreEqual(30, coast.Value.y, "on the mainland, not on the end of the pier");
+        }
+
+        [Test]
+        public void LargestCoast_ReachesAcrossANarrowBeach()
+        {
+            // Two rows between the plane and the sea that are neither: a beach.
+            var (plane, water) = Map(60, new RectInt(0, 0, 60, 20));
+            for (int x = 0; x < 60; x++) plane[x, 20] = plane[x, 21] = false;
+
+            Assert.AreEqual(22, WaterTestScene.LargestCoast(plane, water).Value.y);
+        }
+
+        [Test]
+        public void LargestCoast_IsNowhere_WithoutWaterToTheSouthOfLand()
+        {
+            var (dryPlane, noWater) = Map(40);
+            var (plane, water) = Map(40, new RectInt(0, 20, 40, 20));
+
+            Assert.IsNull(WaterTestScene.LargestCoast(dryPlane, noWater));
+            Assert.IsNull(WaterTestScene.LargestCoast(plane, water), "the sea is north of the land, behind the towers");
+        }
+
+        [Test]
+        public void Open_ShowsTheMadeLandscapeWithItsOwnWater_AtNight_WithTowersOnTheCoast()
+        {
+            MakeACoast();
+
+            Vector3 towers = WaterTestScene.Open(ModName);
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/{ModName}/Landscape Custom Water.prefab");
+            Terrain terrain = Object.FindObjectOfType<Terrain>();
+            GameObject landscape = terrain.transform.parent.gameObject;
+            Assert.AreSame(prefab, PrefabUtility.GetCorrespondingObjectFromSource(landscape), "still the mod's prefab, so making the landscape again shows here");
+            Assert.AreEqual("Dystopographika/Water", landscape.transform.Find("Water").GetComponent<MeshRenderer>().sharedMaterial.shader.name);
+            Assert.AreEqual("Universal Render Pipeline/Terrain/Lit", terrain.materialTemplate.shader.name, "the terrain as the game shows it");
+
+            Assert.That(towers.z, Is.InRange(0f, 2.5f), "on the land, at the coast");
+            Assert.That(towers.x, Is.InRange(-2f, 2f), "at the middle of it");
+            GameObject[] stood = Object.FindObjectsOfType<MeshRenderer>().Select(r => r.gameObject).Where(o => o.name == "Tower").ToArray();
+            Assert.GreaterOrEqual(stood.Length, 5);
+            Assert.IsTrue(stood.Any(tower => tower.transform.position.z > towers.z), "towers on the land");
+            Assert.IsTrue(stood.All(tower => Mathf.Abs(tower.transform.position.y - tower.transform.localScale.y / 2) < 1e-4f), "each standing at city level, where the game stands them");
+
+            Assert.AreEqual(AmbientMode.Custom, RenderSettings.ambientMode);
+            Assert.Less(Object.FindObjectOfType<Light>().intensity, 0.2f, "night");
+            Camera camera = Object.FindObjectOfType<Camera>();
+            Assert.AreEqual(CameraOverrideOption.On, camera.GetUniversalAdditionalCameraData().requiresColorOption, "the Game view mirrors too");
+            Assert.Less(Vector3.Angle(camera.transform.forward, towers + Vector3.up * 3f - camera.transform.position), 15f, "looking at the towers");
+        }
+
+        [Test]
+        public void Open_SaysSo_WhenTheModHasNoCustomWater()
+        {
+            MakeACoast(water: false);
+
+            var noWater = Assert.Throws<FileNotFoundException>(() => WaterTestScene.Open(ModName));
+            var noMod = Assert.Throws<FileNotFoundException>(() => WaterTestScene.Open("Dystopographika Test No Such Mod"));
+            var noName = Assert.Throws<FileNotFoundException>(() => WaterTestScene.Open(""));
+
+            StringAssert.Contains("custom water", noWater.Message);
+            StringAssert.Contains("Dystopographika Test No Such Mod", noMod.Message);
+            StringAssert.Contains("mod name", noName.Message);
+        }
+
+        // The Scene view has no camera of ours to tell to keep a picture of the scene:
+        // it does what the project's render settings say, and the ModKit's say no.
+        [Test]
+        public void Open_HasTheSceneViewKeepAPictureOfTheScene_UntilTheSceneIsLeft()
+        {
+            UniversalRenderPipelineAsset pipeline = UniversalRenderPipeline.asset;
+            Assert.IsFalse(pipeline.supportsCameraOpaqueTexture, "the ModKit's own setting");
+            MakeACoast();
+
+            WaterTestScene.Open(ModName);
+            Assert.IsTrue(pipeline.supportsCameraOpaqueTexture);
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Assert.IsFalse(pipeline.supportsCameraOpaqueTexture, "put back");
+        }
+
+        [Test]
+        public void TheSceneView_ShowsTheTowersMirroredInTheWater()
+        {
+            MakeACoast();
+            Vector3 towers = WaterTestScene.Open(ModName);
+
+            // As the project is without the scene: no picture kept, and plain grey where
+            // one from an earlier camera might still be lying about.
+            UniversalRenderPipeline.asset.supportsCameraOpaqueTexture = false;
+            Shader.SetGlobalTexture("_CameraOpaqueTexture", Texture2D.grayTexture);
+            int withoutThePicture = LitWindowsOnTheWater(towers);
+            UniversalRenderPipeline.asset.supportsCameraOpaqueTexture = true;
+            int mirrored = LitWindowsOnTheWater(towers);
+
+            Assert.Greater(mirrored, withoutThePicture + 60, "the towers' lit windows show on the water in front of them");
+        }
+
+        /// <summary>
+        /// How many pixels in front of the towers are the warm colours of their windows,
+        /// in a picture taken the way the Scene view takes its own: from the south, level,
+        /// three units up. The small buildings standing in the water count too, with or
+        /// without a mirror image.
+        /// </summary>
+        static int LitWindowsOnTheWater(Vector3 towers)
+        {
+            var camera = new GameObject("Scene view stand-in").AddComponent<Camera>();
+            camera.cameraType = CameraType.SceneView;
+            camera.transform.position = towers + new Vector3(0f, 3f, -15f);
+            camera.transform.rotation = Quaternion.identity;
+            camera.fieldOfView = 40f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            var target = new RenderTexture(Size, Size, 24);
+            var picture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+            try
+            {
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+                Color32[] pixels = picture.GetPixels32();
+                // The towers' feet are 11 degrees under the middle of a view that reaches 20: row 36.
+                // The water starts about a unit nearer the camera, a row or two lower.
+                return Enumerable.Range(0, pixels.Length).Where(i => i / Size < 32)
+                    .Count(i => pixels[i].r > 90 && pixels[i].r > pixels[i].b + 30);
+            }
+            finally
+            {
+                RenderTexture.active = null;
+                camera.targetTexture = null;
+                Object.DestroyImmediate(camera.gameObject);
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(picture);
+            }
+        }
+    }
+}

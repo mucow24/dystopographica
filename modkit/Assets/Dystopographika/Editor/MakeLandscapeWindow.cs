@@ -62,6 +62,13 @@ namespace Dystopographika
         // restarting Unity does not put everything back to its defaults.
         const string RememberedSettings = "UserSettings/Dystopographika.json";
 
+        /// <summary>The mod name in the window, or the one it had when it was last closed.</summary>
+        public static string ModName()
+        {
+            MakeLandscapeWindow[] open = Resources.FindObjectsOfTypeAll<MakeLandscapeWindow>();
+            return open.Length > 0 ? open[0].settings.modName : LandscapeSettings.Read(RememberedSettings)?.modName ?? "";
+        }
+
         void OnEnable()
         {
             settings = LandscapeSettings.Read(RememberedSettings) ?? settings;
