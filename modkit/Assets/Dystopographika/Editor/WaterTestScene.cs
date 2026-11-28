@@ -40,6 +40,7 @@ namespace Dystopographika
             view.sceneLighting = true;
             // Always Refresh, or the ripples only move while the camera does.
             view.sceneViewState.fxEnabled = true;
+            view.sceneViewState.showImageEffects = true;
             view.sceneViewState.alwaysRefresh = true;
             // From the south, looking a little down at the towers across the water.
             view.LookAt(towers + Vector3.up * 3f, Quaternion.Euler(12f, 0f, 0f), 14f);
@@ -56,6 +57,7 @@ namespace Dystopographika
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var landscape = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             AddLight(night: true);
+            AddGlow();
             Vector3 towers = StandTowers(landscape);
             AddCamera(towers, distance: 40f, height: 10f);
             KeepAPictureOfTheScene();
@@ -91,7 +93,27 @@ namespace Dystopographika
                 RenderSettings.skybox = null;
             }
             sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(35f, 40f, 0f);
+            // By day from the side, so that the shape of the land shows. At night from
+            // nearly overhead: seen from above in the game, the water glints all over,
+            // which only light coming down steeply does.
+            sun.transform.rotation = Quaternion.Euler(night ? 78f : 35f, 40f, 0f);
+        }
+
+        /// <summary>
+        /// Has bright things glow (bloom), as the game does: there, each glint on the
+        /// water has a halo. The game's own settings are not in the ModKit, so these
+        /// are set by eye against pictures of the game.
+        /// </summary>
+        public static void AddGlow()
+        {
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            Bloom bloom = profile.Add<Bloom>();
+            bloom.threshold.Override(0.8f);
+            bloom.intensity.Override(2.5f);
+            bloom.scatter.Override(0.75f);
+            var glow = new GameObject("Glow").AddComponent<Volume>();
+            glow.isGlobal = true;
+            glow.sharedProfile = profile;
         }
 
         /// <summary>
@@ -106,6 +128,8 @@ namespace Dystopographika
             UniversalAdditionalCameraData pictures = camera.GetUniversalAdditionalCameraData();
             pictures.requiresColorOption = CameraOverrideOption.On;
             pictures.requiresDepthOption = CameraOverrideOption.On;
+            // For the glow, where the scene has one.
+            pictures.renderPostProcessing = true;
             camera.fieldOfView = 40f;
             camera.farClipPlane = 5000f;
             camera.clearFlags = CameraClearFlags.SolidColor;

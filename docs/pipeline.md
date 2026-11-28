@@ -864,6 +864,14 @@ the scene is opened again. The Game view shows the same from a fixed camera.
   switches it off again when another scene is opened. The file is never written.
   A test takes a picture the way the Scene view does and finds the towers' windows
   on the water with the setting on and not with it off.
+- The light and the glow are stand-ins, set by eye against pictures of the game,
+  whose own lights and post-processing are not in the ModKit. The first light came
+  from the side, 35 degrees up, and the water's glints were long thin worms seen
+  towards the light and absent from above. In the game the water glints all over
+  from above, in dots with a halo each. So at night the light comes down at 78
+  degrees, and a global Volume named "Glow" adds bloom. Both are objects in the
+  scene, "Sun" and "Glow", to adjust in the Inspector. `RenderLandscape` with
+  `light=night` gets the same two.
 - The menu item also switches on the Scene view's "Always Refresh", or the ripples
   would only move while the camera does.
 

@@ -116,7 +116,9 @@ namespace Dystopographika
                 bar.GetComponent<MeshRenderer>().sharedMaterial = yellow;
             }
 
-            WaterTestScene.AddLight(night: Argument("light", "day") == "night");
+            bool night = Argument("light", "day") == "night";
+            WaterTestScene.AddLight(night);
+            if (night) WaterTestScene.AddGlow();
             Vector3 subject = Argument("city", "no") == "yes" ? WaterTestScene.StandTowers(landscape) : Vector3.zero;
             float height = float.Parse(Argument("height", (distance * 0.6f).ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
             Camera camera = WaterTestScene.AddCamera(subject, distance, height);

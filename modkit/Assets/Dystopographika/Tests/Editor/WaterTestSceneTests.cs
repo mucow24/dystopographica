@@ -189,6 +189,64 @@ namespace Dystopographika.Tests
             Assert.Greater(mirrored, withoutThePicture + 60, "the towers' lit windows show on the water in front of them");
         }
 
+        // The game's own lights are not in the ModKit. Seen in the game from above, the
+        // water glints all over, in dots with a glow round them: light from nearly
+        // overhead, and bloom.
+        [Test]
+        public void Open_LightsTheWaterFromNearlyOverhead_AndHasBrightThingsGlow()
+        {
+            MakeACoast();
+
+            WaterTestScene.Open(ModName);
+
+            Assert.Less(Vector3.Angle(Object.FindObjectOfType<Light>().transform.forward, Vector3.down), 20f, "the light comes down steeply");
+            Volume glow = Object.FindObjectOfType<Volume>();
+            Assert.IsNotNull(glow);
+            Assert.IsTrue(glow.isGlobal);
+            Assert.IsTrue(glow.sharedProfile.TryGet(out Bloom bloom));
+            Assert.IsTrue(bloom.active && bloom.intensity.overrideState);
+            Assert.Greater(bloom.intensity.value, 0f);
+            Assert.IsTrue(Object.FindObjectOfType<Camera>().GetUniversalAdditionalCameraData().renderPostProcessing, "the Game view shows the glow");
+        }
+
+        [Test]
+        public void TheLitWindows_GlowBeyondTheirOwnEdges()
+        {
+            MakeACoast();
+            WaterTestScene.Open(ModName);
+            Camera camera = Object.FindObjectOfType<Camera>();
+            Volume glow = Object.FindObjectOfType<Volume>();
+
+            int glowing = WarmPixels(camera);
+            glow.enabled = false;
+            int plain = WarmPixels(camera);
+
+            Assert.Greater(plain, 200, "the towers are in the picture");
+            Assert.Greater(glowing, plain * 1.08f, "the windows' light spills over the dark around them");
+        }
+
+        /// <summary>How many pixels of the camera's picture are the warm colours of the towers' windows, however faintly.</summary>
+        static int WarmPixels(Camera camera)
+        {
+            var target = new RenderTexture(320, 180, 24);
+            var picture = new Texture2D(320, 180, TextureFormat.RGBA32, false);
+            try
+            {
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                picture.ReadPixels(new Rect(0, 0, 320, 180), 0, 0);
+                return picture.GetPixels32().Count(pixel => pixel.r > 40 && pixel.r > pixel.b + 15);
+            }
+            finally
+            {
+                RenderTexture.active = null;
+                camera.targetTexture = null;
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(picture);
+            }
+        }
+
         /// <summary>
         /// How many pixels in front of the towers are the warm colours of their windows,
         /// in a picture taken the way the Scene view takes its own: from the south, level,
