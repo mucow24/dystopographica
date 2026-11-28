@@ -29,14 +29,17 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
   the city grid, plus three small ScriptableObjects, compiled to an Addressables
   bundle with a `manifest.json`. The buildable grid is a 50 × 50 unit square centred
   on the origin at world y = 0; only surface at y = 0 is buildable.
-- **Heights are remapped by a levels curve, nothing else.** Three cursors on a
+- **Heights are remapped by a levels curve, and the shore is then sloped.** Three cursors on a
   histogram of the heightmap set the shoreline and a band of input heights that
   becomes the city plane, and two numbers set the in-game height of the highest
   point and, on a dry map, the depth of the lowest. With water, the water and the
   sea bed lie at fixed levels (§4.3). The curve is monotone and applied per
   pixel, so the terrain's shape is preserved and no masks or image editing are
   needed. This is what makes real-world elevation data of mostly flat areas usable
-  directly.
+  directly. The one thing that is not per pixel is the shore: on a map with water,
+  the samples within a few of the waterline get heights from their distance to it,
+  so that the coast is drawn between samples and not along them in steps (§4.2,
+  on by default).
 - One map per mod, made for one map size. The game widens the build area at 200%
   and 400% but never scales the landscape, so the map is sized against the build
   area of the size chosen in the window, 400% by default as the Workshop
@@ -55,7 +58,7 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
 |---|---|---|
 | Where the tool lives | Editor-only C# inside the user's ModKit project | Their ModKit does the compile; nothing of Voids Within's ships in our package; the editor gives preview and touch-up for free |
 | Distribution | `.unitypackage` (same mechanism the ModKit uses for updates) | Zero new concepts for modders |
-| Heightmap handling | A global, monotone levels curve with a plateau (three cursors: water, plane start, plane end) plus optional input smoothing | Works on raw real-world data without an image editor; preserves terrain shape. Region-based flattening of the buildable square was rejected because what is *not* flat inside the square is the point of a custom landscape |
+| Heightmap handling | A global, monotone levels curve with a plateau (three cursors: water, plane start, plane end) plus optional input smoothing; on a map with water, a sloped shore within a few samples of the waterline (§4.2), which can be switched off | Works on raw real-world data without an image editor; preserves terrain shape. The curve alone draws coasts in steps one sample wide. Region-based flattening of the buildable square was rejected because what is *not* flat inside the square is the point of a custom landscape |
 | Vertical scale | Two numbers, one per side of the plane: the in-game height of the highest point and the in-game depth of the lowest. With water the second gives way to a fixed sea bed | Terrain above the playfield often needs different scaling from terrain below it; typing where the extremes should land is more direct than a units-per-value factor |
 | Water height | Fixed: 0.062 under the drawn land, Night City's levels (§4.3). The water cursor only picks the shoreline | In real coastal data the sea is barely lower than the land, so a height read off the curve put the water level with the city. A depth field came next. It went on 2026-11-24, once buildings could stand anywhere: the level then has to suit a building standing in the water |
 | Landscapes per mod | One map at one size, chosen in the window (100%, 200% or 400%; default 400%). A map with water is one landscape, with the custom water; ticking "Also make a version with normal water" adds a second on the same terrain, "(normal water)". Re-run overwrites in place | The game does not scale a landscape for a larger map size. A landscape per size was tried on 2026-11-23 and dropped the same day: three sizes times two waters was too much to choose from, and one 400% map already works at every size, on its middle, as the Workshop maps do. The smaller sizes stay available for maps that should fill a small build area exactly. Until 2026-11-24 every map with water got both waters; the custom one is good enough now to be the default |
@@ -317,6 +320,7 @@ Updating is importing the newer package over the old one.
 │ Mapping                                                              │
 │   Plane end, Plane start                      sliders, 0 to 1        │
 │   [x] Water   Water level (slider)                                   │
+│   [x] Smooth shores                                                  │
 │   Map size [400% ▾]   Build area (% of map) [100]                    │
 │   Peak height [20]   Lowest depth [2] (on a dry map only)            │
 │   Fill specks under (px) [0]   Smoothing [1]   Edge softness [0.01]  │
@@ -410,7 +414,7 @@ compressed until they are scenery, a river two metres deep exaggerated until it 
 as water. Moving a cursor changes the slopes, never where the extremes land. If the
 band reaches the top or bottom of the range, that side has no terrain.
 
-The curve is monotone and applied per pixel, so contour lines stay where they are and
+The curve is monotone and applied per pixel (but for the shore, below), so contour lines stay where they are and
 the band collapses to a plateau wherever it occurs on the map. The shoreline is the
 contour where the heightmap equals `w`. Land between `w` and `a` is shore: cursors
 together give a quay wall, apart give a beach slope. The bar keeps `w ≤ a ≤ b`,
@@ -436,6 +440,47 @@ causeway lay about 0.45 units down and was covered in them; south of it the bay 
 shape is never seen, and putting all of it two units down kept every stretch of
 water clear of the marks. The marks only arise where the terrain carries a
 collider. It no longer does (§4.3), and the bed now lies just under the water.
+
+**The shore is a slope, not a cliff.** The curve drops from the water's level to the
+bed in one step at `w`, so each terrain sample is either land or bed, and a coast
+drawn straight from that follows the grid of samples: a staircase with steps one
+sample wide. A painted map is the same, since blue against green is already yes or
+no. Twice the resolution only halves the steps. The terrain between two samples is a
+straight line, though, and it meets the water wherever that line crosses the
+water's level. So `Shore` gives the samples beside a coast heights that say how far
+from the waterline they are, and the waterline then runs between samples:
+
+1. Mark every sample under water (`t < w`), blur the marks by one sample, and call
+   the half-way contour the waterline. The blur is what turns a staircase into a
+   line. It also rounds things off: water or land a single sample wide is lost,
+   anything two wide survives.
+2. Measure each sample's distance to that line, in samples, from where the line
+   cuts its row and its column (`1/d² = 1/dx² + 1/dy²`, exact for a straight line).
+3. Within 1.5 samples of the line the height is one straight slope through the
+   water's level, reaching the city plane at its upper end. That covers every sample
+   the terrain uses to draw the waterline. Over the next sample the slope gives way
+   to the land's own height on one side and to the bed on the other.
+
+Why not just let the curve run on below `w`, down to the bed, with no cliff? That
+is a few lines and stays per pixel, and it puts the waterline on the `w` contour of
+the smoothed heightmap. But it is only as smooth as that heightmap is blurred. At a
+smoothing of 1 pixel it does nearly as well as this; at half a pixel it leaves a
+coast of slope 1 in 3 wandering 0.31 of a sample where this leaves 0.06, hardly
+better than the cliff's 0.34 (the PR 6 reviewer's simulation). A painted map has a
+hard edge between blue and green, and the maps made so far use smoothings of 0 and
+0.59, because more blurs the hills as well. The shore should not depend on that
+setting.
+
+A coast at 45° comes out straight, and the steps of a shallow one shrink from a
+whole sample to under a third. The price is a beach about two samples wide (0.2
+units at 1025 samples over 100 units) around every coast, hills included, and on
+land that lies below the plane a rise to plane level along the waterline of at most
+`W`, 0.062. Dry maps are untouched. The window's "Smooth shores" box, on by
+default, switches it off for a map that wants the cliff and the steps back, say for
+features one sample wide. The waterline is the line midway between the
+last water sample and the first land sample; before, the first land sample was the
+shoreline. Seen in the game on the painted New York map (2026-11-28): the coast
+is smooth.
 
 **Knee ("Edge softness").** A width `k`, as a share of the value range. Over the first
 `k` past a band edge the height follows a quadratic that leaves the band with no
@@ -518,7 +563,9 @@ Assets/<ModName>/
   Landscape Definition.asset, Landscape.prefab
                                 # a dry map; or the same map with normal water, if asked for
   Terrain Data.asset            # one terrain, shared by both prefabs
-  Terrain.mat
+  Terrain.mat                   # Unity's terrain shader, instancing on
+  Terrain Layer.terrainlayer, Terrain Layer.png
+                                # the terrain's look: one layer with a black picture
   Custom Water.mat, Ripples.png # the custom water's material and its generated ripple texture
   Water.mat                     # the normal water's material, if asked for
   Thumbnail.png
@@ -540,16 +587,18 @@ Assets/<ModName>/
 3. **TerrainData**: `heightmapResolution = R`, `size = (S, P + D, S)`, `SetHeights`.
    Written in place if it already exists (same asset path, same GUID). Image rows run
    north to south and terrain rows south to north, so the top of the image is +z.
-4. **Materials**: a black URP/Lit for the terrain and, if the normal water is asked
-   for, an opaque teal one for it, with the example's values. Those two are created once and then left
-   alone, so edits to them survive a re-run. The custom water gets a material that
+4. **Materials**: for the terrain, Unity's terrain shader (URP Terrain/Lit) and one
+   terrain layer with a black picture, smoothness 0.03 (instancing, below, is why);
+   if the normal water is asked for, an opaque teal URP/Lit for it, with the
+   example's values. The layer and the normal water's material are created once and
+   then left alone, so edits to them survive a re-run. The custom water gets a material that
    uses our own shader (below) and a ripple texture generated into the mod folder.
    That material is put back to the shader's own settings on every run: its look
    belongs to the tool and is still being tuned against the game, and a material
    keeps its own copy of every setting, so one left alone would keep the look of
    whichever version of the tool first made it.
 5. **Prefabs**, laid out like the example: a root at the origin; child `Terrain` at
-   `(−S/2, y0, −S/2)`, two-sided shadows; child `Water`, Unity's built-in Plane
+   `(−S/2, y0, −S/2)`, two-sided shadows, drawn instanced; child `Water`, Unity's built-in Plane
    scaled `S/10` at `y_w`. A map with water gets a prefab with the custom water
    and, if the normal water is asked for, a second that differs only in the water's
    material; a dry map gets one with no water. Saved over the previous prefabs. A
@@ -606,6 +655,26 @@ Assets/<ModName>/
    under 5 pixels from quite near, and blurring the step moves the waterline a
    long way sideways: at the default the coast went blocky from above. These
    landscapes set it to 1, the finest.
+
+   **The terrain is drawn instanced.** Unity draws a terrain in patches, coarser
+   where that costs under `heightmapPixelError` pixels, so flat ground is cheap and
+   a 2049 terrain is not four times a 1025 one: measured on three made maps
+   (2026-11-26, headless, 1920 × 1080), 1.4 to 2.7 times the triangles. But drawn
+   the ordinary way each patch is a draw call of its own, and at pixel error 1 a
+   coast keeps nearly every patch near it at full detail: 2,179 calls for the 2049
+   Singapore map from above, 23,755 for a 4097 one. The calls cost more than the
+   triangles. With `drawInstanced` the same triangles go out in about 25 calls, and
+   the frame took a quarter of the time on Singapore and a ninth on the 4097 map.
+   Instancing needs Unity's terrain shader: under URP/Lit, the first versions'
+   terrain material, instanced terrain is not drawn at all. That shader takes its
+   colour from terrain layers and not from the material, hence the black layer; the
+   maps that say where each layer goes are 16 × 16, the smallest Unity allows. The
+   material has instancing switched on too, so that the compiled mod keeps the
+   instanced half of the shader. A `Terrain.mat` left by an older version is moved
+   to the terrain shader on the next run, and edits to its colour are lost: the
+   colour now lives in the layer. Seen in the game on the Singapore map
+   (2026-11-28): it looks as before. The ModKit's own example terrain is not
+   instanced.
 
    `LandscapeSettings.GroundLift`, `WaterDrop` and `BedDrop` hold the three levels.
    They are constants, not window fields. Only a dry map has a lowest depth to enter.
@@ -795,6 +864,7 @@ Assets/Dystopographica/
     Ripples.cs              # generates the custom water's ripple texture
     Histogram.cs
     HeightCurve.cs          # §4.2: band, two sides, knee
+    Shore.cs                # §4.2: the sloped shore that keeps coasts off the sample grid
     TerrainHeights.cs       # §4.3 step 2: quantisation and the exact plane
     Preview.cs              # preview colours, plane coverage, thumbnail crop
     LandscapeSettings.cs    # the window's fields, cursor rules, problems, preset
@@ -860,7 +930,7 @@ unconfirmed), **unknown** (needs §6).
 | 9c | Speck limit | Holes in the plane smaller than this are filled | area in heightmap pixels, default 0 = off | design choice | specks inside green in the preview |
 | 10 | Orientation | Which image edge is +z | top of image = +z; no flip control yet | design choice | compare preview to in-game view |
 | 11 | Water cursor `w` / material | The shoreline (`w`) and how far the water surface lies below the plane (`W`, fixed at 0.062: 14b) | example −0.69 world; opaque teal URP/Lit; must sit below the plane band by the tolerance; custom water shaders misbehave in "Clear" weather (Isla notes) | known | — |
-| 12 | Terrain material | The black look | `Black` URP/Lit; snow uses a stencil only on the game's PBR shader, so terrain gets no snow | known | check weather presets |
+| 12 | Terrain material | The black look | example: `Black` URP/Lit; ours: URP Terrain/Lit with one black layer, drawn instanced (§4.3); snow uses a stencil only on the game's PBR shader, so terrain gets no snow | known | check weather presets |
 | 13 | Default grid mesh / mountains flags | Fallback plane, procedural mountains | example disables both; always disabled, and no longer window fields | known | — |
 | 14 | Kind of water | Normal (flat, Unity's Lit shader) or custom (rippling and mirroring, our shader) | custom by default; "Also make a version with normal water" adds the normal one as a second landscape | the custom water and its mirror image are seen in the game | look at it under each weather preset |
 | 14a | Where buildings may stand | One flat sheet at city level under the whole map, not the ground itself | always, the Night City layout (§3.7, §4.3); the ground-deciding layout and its "Build anywhere" switch are removed | seen in the game: large buildings go anywhere, and so do the small fill-in ones | — |

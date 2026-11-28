@@ -42,9 +42,21 @@ namespace Dystopographica
             }
             else
             {
+                this.lowestDepth = lowestDepth;
                 below = new Side(planeStart, lowestDepth, knee);
             }
         }
+
+        public bool HasWater => waterDepth > 0f;
+
+        /// <summary>The value below which the map is under water.</summary>
+        public float Water => water;
+
+        /// <summary>How far below the city plane the water lies.</summary>
+        public float WaterDepth => waterDepth;
+
+        /// <summary>How far below the city plane the lowest ground lies: on a map with water, the bed.</summary>
+        public float LowestDepth => lowestDepth;
 
         public float Evaluate(float value)
         {

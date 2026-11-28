@@ -60,6 +60,11 @@ namespace Dystopographica
         public float knee = 0.01f;
         public bool waterPlane = true;
 
+        // On: the shore is a short slope, and the coast runs smoothly between the
+        // terrain's samples. Off: it is a cliff, and the coast follows the samples in
+        // steps, which keeps features one sample wide. See Shore.
+        public bool smoothShore = true;
+
         // A map with water is one landscape, with our own rippling, mirroring water.
         // On: the mod also holds the same map with flat, still water, and the player picks.
         public bool normalWater;

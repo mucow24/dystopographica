@@ -61,6 +61,60 @@ namespace Dystopographica.Tests
             foreach (float height in shape.Heights) Assert.That(height, Is.InRange(0f, 1f));
         }
 
+        const float WaterDepth = 0.062f, BedDepth = 0.26f;
+
+        /// <summary>Sixteen samples square: water (0) west of x = 8, city plane (0.5) from there east.</summary>
+        static TerrainShape BuildCoast(bool smoothShore = true)
+        {
+            var values = new float[16 * 16];
+            for (int i = 0; i < values.Length; i++) values[i] = i % 16 >= 8 ? 0.5f : 0f;
+            var curve = new HeightCurve(0.4f, 0.6f, Peak, BedDepth, 0f, 0.4f, WaterDepth);
+            return TerrainHeights.Build(new Heightmap(16, 16, values), curve, Peak, BedDepth, smoothShore);
+        }
+
+        [Test]
+        public void Coast_MeetsTheWaterMidwayBetweenTheLastWaterSampleAndTheFirstLandSample()
+        {
+            TerrainShape shape = BuildCoast();
+
+            float wet = WorldY(shape, 8, 7), dry = WorldY(shape, 8, 8);
+            Assert.Less(wet, -WaterDepth);
+            Assert.Greater(dry, -WaterDepth);
+            Assert.AreEqual(-WaterDepth, (wet + dry) / 2, 1e-4f, "the terrain between two samples is a straight line");
+        }
+
+        [Test]
+        public void Coast_IsOneStraightSlopeAcrossTheWaterline()
+        {
+            TerrainShape shape = BuildCoast();
+
+            float rise = WorldY(shape, 8, 8) - WorldY(shape, 8, 7);
+            Assert.AreEqual(rise, WorldY(shape, 8, 7) - WorldY(shape, 8, 6), 1e-4f);
+            Assert.AreEqual(rise, WorldY(shape, 8, 9) - WorldY(shape, 8, 8), 1e-4f);
+            Assert.AreEqual(0f, WorldY(shape, 8, 9), 1e-4f, "and it ends on the city plane");
+        }
+
+        [Test]
+        public void Coast_LeavesThePlaneAndTheBedAlone_AwayFromTheWater()
+        {
+            TerrainShape shape = BuildCoast();
+            float halfStep = shape.SizeY / TerrainHeights.Steps / 2 + 1e-5f;
+
+            Assert.AreEqual(0f, WorldY(shape, 8, 12), 1e-5f);
+            Assert.AreEqual(shape.Heights[8, 15], shape.Heights[8, 11], "the plane is on its whole step from three samples in");
+            Assert.AreEqual(-BedDepth, WorldY(shape, 8, 3), halfStep);
+        }
+
+        [Test]
+        public void Coast_WithSharpShores_IsACliffFromThePlaneToTheBed()
+        {
+            TerrainShape shape = BuildCoast(smoothShore: false);
+            float halfStep = shape.SizeY / TerrainHeights.Steps / 2 + 1e-5f;
+
+            Assert.AreEqual(0f, WorldY(shape, 8, 8), 1e-5f, "the first land sample is on the plane");
+            Assert.AreEqual(-BedDepth, WorldY(shape, 8, 7), halfStep, "and the last water sample is on the bed");
+        }
+
         [Test]
         public void FlatTerrain_StillHasAUsableHeightRange()
         {

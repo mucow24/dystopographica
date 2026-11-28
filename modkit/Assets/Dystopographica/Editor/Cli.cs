@@ -96,7 +96,12 @@ namespace Dystopographica
             var grey = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             grey.SetColor("_BaseColor", new Color(0.7f, 0.7f, 0.7f));
             var terrain = landscape.GetComponentInChildren<Terrain>();
-            if (Argument("terrain", "grey") != "own") terrain.materialTemplate = grey;
+            if (Argument("terrain", "grey") != "own")
+            {
+                terrain.materialTemplate = grey;
+                // Instanced terrain is drawn by Unity's terrain shader only.
+                terrain.drawInstanced = false;
+            }
 
             // The build area the map was made for, around the origin, for scale.
             var yellow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));

@@ -121,7 +121,13 @@ namespace Dystopographica.Tests
                 var terrain = prefab.GetComponentInChildren<Terrain>();
                 Assert.AreEqual(33, terrain.terrainData.heightmapResolution);
                 Assert.Greater(terrain.terrainData.GetHeight(32, 16), terrain.terrainData.GetHeight(0, 16), "the heights came along");
-                Assert.AreEqual("Universal Render Pipeline/Lit", terrain.materialTemplate.shader.name);
+                // The terrain is drawn instanced, by Unity's terrain shader, in one black layer.
+                Assert.IsTrue(terrain.drawInstanced);
+                Assert.AreEqual("Universal Render Pipeline/Terrain/Lit", terrain.materialTemplate.shader.name);
+                Assert.IsTrue(terrain.materialTemplate.shader.isSupported);
+                Assert.IsTrue(terrain.materialTemplate.enableInstancing);
+                Assert.AreEqual(1, terrain.terrainData.terrainLayers.Length);
+                Assert.IsNotNull(terrain.terrainData.terrainLayers[0].diffuseTexture, "the layer's picture came along");
                 Transform water = prefab.transform.Find("Water");
                 Assert.IsNotNull(water.GetComponent<MeshFilter>().sharedMesh);
                 Assert.AreEqual("Universal Render Pipeline/Lit", water.GetComponent<MeshRenderer>().sharedMaterial.shader.name);

@@ -80,6 +80,65 @@ namespace Dystopographica.Tests
             Assert.AreSame(Load<Material>("Terrain.mat"), terrain.materialTemplate);
         }
 
+        const string TerrainShader = "Universal Render Pipeline/Terrain/Lit";
+
+        // Drawn the ordinary way, each patch of terrain is a draw call of its own:
+        // thousands of them on a large map. Instancing needs Unity's terrain shader,
+        // which takes its colour from terrain layers and not from the material.
+        [Test]
+        public void Make_DrawsTheTerrainInstanced_WithTheTerrainShaderAndOneBlackLayer()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            var terrain = Load<GameObject>(Custom).GetComponentInChildren<Terrain>();
+            Assert.IsTrue(terrain.drawInstanced);
+            Assert.AreEqual(TerrainShader, terrain.materialTemplate.shader.name);
+            Assert.IsTrue(terrain.materialTemplate.enableInstancing, "or the compiled mod leaves out the shader's instanced half");
+
+            TerrainData data = terrain.terrainData;
+            var layer = Load<TerrainLayer>("Terrain Layer.terrainlayer");
+            Assert.AreEqual(new[] { layer }, data.terrainLayers);
+            Assert.AreSame(Load<Texture2D>("Terrain Layer.png"), layer.diffuseTexture);
+            Assert.AreEqual(0.03f, layer.smoothness, 1e-6f);
+            Assert.AreEqual(0f, layer.metallic);
+
+            var black = new Texture2D(2, 2);
+            black.LoadImage(System.IO.File.ReadAllBytes(Folder + "/Terrain Layer.png"));
+            foreach (Color32 pixel in black.GetPixels32()) Assert.AreEqual(new Color32(0, 0, 0, 255), pixel);
+            UnityEngine.Object.DestroyImmediate(black);
+
+            foreach (float share in data.GetAlphamaps(0, 0, data.alphamapWidth, data.alphamapHeight))
+                Assert.AreEqual(1f, share, "the one layer covers the whole map");
+        }
+
+        [Test]
+        public void Make_OverAModFromBeforeInstancing_MovesItsTerrainMaterialToTheTerrainShader()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+            var material = Load<Material>("Terrain.mat");
+            material.shader = Shader.Find("Universal Render Pipeline/Lit");
+            material.enableInstancing = false;
+            AssetDatabase.SaveAssets();
+
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            // Instanced terrain under the old shader is not drawn at all.
+            material = Load<Material>("Terrain.mat");
+            Assert.AreEqual(TerrainShader, material.shader.name);
+            Assert.IsTrue(material.enableInstancing);
+        }
+
+        [Test]
+        public void Make_Again_LeavesAnEditedTerrainLayerAlone()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+            Load<TerrainLayer>("Terrain Layer.terrainlayer").smoothness = 0.5f;
+
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            Assert.AreEqual(0.5f, Load<TerrainLayer>("Terrain Layer.terrainlayer").smoothness);
+        }
+
         // With no water for a building to stand in, the land is drawn at y = 0, the
         // level the game stands buildings on.
         [Test]
@@ -261,9 +320,12 @@ namespace Dystopographica.Tests
                 for (int x = 13; x <= 19; x++) Assert.AreEqual(0.18f, Ground(x), 1e-4f, $"{file}: the city plane, column {x}");
                 Assert.AreEqual(0.118f, prefab.transform.Find("Water").localPosition.y, 1e-6f, file + ": the water");
                 Assert.AreEqual(20f, prefab.transform.Find("Water").localScale.x, file + ": as wide as the map (Unity's plane is 10 units wide)");
-                // Column 4 holds the value 0.125, the water cursor: the shoreline.
-                Assert.AreEqual(0.118f, Ground(4), 1e-3f, file + ": the shoreline");
-                Assert.AreEqual(-0.08f, Ground(3), 1e-3f, file + ": the sea bed, just under the water");
+                // Column 4 holds the value 0.125, the water cursor: the first land. The shore
+                // is a slope through the water's level midway between it and column 3.
+                Assert.Greater(Ground(4), 0.118f, file + ": the first land is above the water");
+                Assert.Less(Ground(3), 0.118f, file + ": the last water is under it");
+                Assert.AreEqual(0.118f, (Ground(3) + Ground(4)) / 2, 1e-3f, file + ": the shoreline");
+                Assert.AreEqual(-0.08f, Ground(1), 1e-3f, file + ": the sea bed, just under the water");
                 // Unity draws distant terrain with fewer triangles while that moves nothing up or
                 // down by more than this many pixels. A shore that is a step of a quarter of a
                 // unit is under five pixels from quite near, and blurring the step moves the
@@ -271,6 +333,22 @@ namespace Dystopographica.Tests
                 Assert.AreEqual(1f, terrain.heightmapPixelError, file + ": the coast stays sharp from far away");
                 Assert.AreEqual(0.18f + 10f, Ground(32), 1e-3f, file + ": and the peak its height above it");
             }
+        }
+
+        [Test]
+        public void Make_WithSharpShores_DropsFromTheShorelineToTheBedInOneStep()
+        {
+            LandscapeSettings settings = Settings();
+            settings.water = 0.125f;
+            settings.smoothShore = false;
+
+            LandscapeBuilder.Make(settings, Ramp());
+
+            var terrain = Load<GameObject>(Custom).GetComponentInChildren<Terrain>();
+            float Ground(int column) => terrain.transform.localPosition.y + terrain.terrainData.GetHeight(column, 16);
+            // Column 4 holds the value 0.125, the water cursor: the shoreline.
+            Assert.AreEqual(0.118f, Ground(4), 1e-3f, "the shoreline, at the water's level");
+            Assert.AreEqual(-0.08f, Ground(3), 1e-3f, "the sea bed, right beside it");
         }
 
         [Test]
