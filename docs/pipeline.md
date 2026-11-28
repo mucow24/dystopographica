@@ -550,7 +550,9 @@ Assets/<ModName>/
   Landscape Definition.asset, Landscape.prefab
                                 # a dry map; or the same map with normal water, if asked for
   Terrain Data.asset            # one terrain, shared by both prefabs
-  Terrain.mat
+  Terrain.mat                   # Unity's terrain shader, instancing on
+  Terrain Layer.terrainlayer, Terrain Layer.png
+                                # the terrain's look: one layer with a black picture
   Custom Water.mat, Ripples.png # the custom water's material and its generated ripple texture
   Water.mat                     # the normal water's material, if asked for
   Thumbnail.png
@@ -572,16 +574,18 @@ Assets/<ModName>/
 3. **TerrainData**: `heightmapResolution = R`, `size = (S, P + D, S)`, `SetHeights`.
    Written in place if it already exists (same asset path, same GUID). Image rows run
    north to south and terrain rows south to north, so the top of the image is +z.
-4. **Materials**: a black URP/Lit for the terrain and, if the normal water is asked
-   for, an opaque teal one for it, with the example's values. Those two are created once and then left
-   alone, so edits to them survive a re-run. The custom water gets a material that
+4. **Materials**: for the terrain, Unity's terrain shader (URP Terrain/Lit) and one
+   terrain layer with a black picture, smoothness 0.03 (instancing, below, is why);
+   if the normal water is asked for, an opaque teal URP/Lit for it, with the
+   example's values. The layer and the normal water's material are created once and
+   then left alone, so edits to them survive a re-run. The custom water gets a material that
    uses our own shader (below) and a ripple texture generated into the mod folder.
    That material is put back to the shader's own settings on every run: its look
    belongs to the tool and is still being tuned against the game, and a material
    keeps its own copy of every setting, so one left alone would keep the look of
    whichever version of the tool first made it.
 5. **Prefabs**, laid out like the example: a root at the origin; child `Terrain` at
-   `(−S/2, y0, −S/2)`, two-sided shadows; child `Water`, Unity's built-in Plane
+   `(−S/2, y0, −S/2)`, two-sided shadows, drawn instanced; child `Water`, Unity's built-in Plane
    scaled `S/10` at `y_w`. A map with water gets a prefab with the custom water
    and, if the normal water is asked for, a second that differs only in the water's
    material; a dry map gets one with no water. Saved over the previous prefabs. A
@@ -638,6 +642,26 @@ Assets/<ModName>/
    under 5 pixels from quite near, and blurring the step moves the waterline a
    long way sideways: at the default the coast went blocky from above. These
    landscapes set it to 1, the finest.
+
+   **The terrain is drawn instanced.** Unity draws a terrain in patches, coarser
+   where that costs under `heightmapPixelError` pixels, so flat ground is cheap and
+   a 2049 terrain is not four times a 1025 one: measured on three made maps
+   (2026-11-26, headless, 1920 × 1080), 1.4 to 2.7 times the triangles. But drawn
+   the ordinary way each patch is a draw call of its own, and at pixel error 1 a
+   coast keeps nearly every patch near it at full detail: 2,179 calls for the 2049
+   Singapore map from above, 23,755 for a 4097 one. The calls cost more than the
+   triangles. With `drawInstanced` the same triangles go out in about 25 calls, and
+   the frame took a quarter of the time on Singapore and a ninth on the 4097 map.
+   Instancing needs Unity's terrain shader: under URP/Lit, the first versions'
+   terrain material, instanced terrain is not drawn at all. That shader takes its
+   colour from terrain layers and not from the material, hence the black layer; the
+   maps that say where each layer goes are 16 × 16, the smallest Unity allows. The
+   material has instancing switched on too, so that the compiled mod keeps the
+   instanced half of the shader. A `Terrain.mat` left by an older version is moved
+   to the terrain shader on the next run, and edits to its colour are lost: the
+   colour now lives in the layer. Seen in the game on the Singapore map
+   (2026-11-28): it looks as before. The ModKit's own example terrain is not
+   instanced.
 
    `LandscapeSettings.GroundLift`, `WaterDrop` and `BedDrop` hold the three levels.
    They are constants, not window fields. Only a dry map has a lowest depth to enter.
@@ -893,7 +917,7 @@ unconfirmed), **unknown** (needs §6).
 | 9c | Speck limit | Holes in the plane smaller than this are filled | area in heightmap pixels, default 0 = off | design choice | specks inside green in the preview |
 | 10 | Orientation | Which image edge is +z | top of image = +z; no flip control yet | design choice | compare preview to in-game view |
 | 11 | Water cursor `w` / material | The shoreline (`w`) and how far the water surface lies below the plane (`W`, fixed at 0.062: 14b) | example −0.69 world; opaque teal URP/Lit; must sit below the plane band by the tolerance; custom water shaders misbehave in "Clear" weather (Isla notes) | known | — |
-| 12 | Terrain material | The black look | `Black` URP/Lit; snow uses a stencil only on the game's PBR shader, so terrain gets no snow | known | check weather presets |
+| 12 | Terrain material | The black look | example: `Black` URP/Lit; ours: URP Terrain/Lit with one black layer, drawn instanced (§4.3); snow uses a stencil only on the game's PBR shader, so terrain gets no snow | known | check weather presets |
 | 13 | Default grid mesh / mountains flags | Fallback plane, procedural mountains | example disables both; always disabled, and no longer window fields | known | — |
 | 14 | Kind of water | Normal (flat, Unity's Lit shader) or custom (rippling and mirroring, our shader) | custom by default; "Also make a version with normal water" adds the normal one as a second landscape | the custom water and its mirror image are seen in the game | look at it under each weather preset |
 | 14a | Where buildings may stand | One flat sheet at city level under the whole map, not the ground itself | always, the Night City layout (§3.7, §4.3); the ground-deciding layout and its "Build anywhere" switch are removed | seen in the game: large buildings go anywhere, and so do the small fill-in ones | — |

@@ -12,6 +12,7 @@ namespace Dystopographica
     {
         const int ThumbnailWidth = 1024, ThumbnailHeight = 512;
         const string WaterShader = "Dystopographica/Water";
+        const string TerrainShader = "Universal Render Pipeline/Terrain/Lit";
         const int RippleTextureSize = 256;
         static readonly Color WaterColour = new Color(0.23f, 0.59f, 0.55f);
 
@@ -71,8 +72,8 @@ namespace Dystopographica
             Heightmap normalized = source.Normalized();
             Heightmap terrainMap = WithoutSpecks(TerrainMap(normalized, settings.smoothing), normalized.Width, settings);
             TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.peakHeight, settings.BedDrop, settings.smoothShore);
-            TerrainData terrainData = WriteTerrainData(folder + "/Terrain Data.asset", shape, settings.WorldSize);
-            Material terrainMaterial = FindOrCreateMaterial(folder + "/Terrain.mat", Color.black, 0.03f);
+            TerrainData terrainData = WriteTerrainData(folder + "/Terrain Data.asset", shape, settings.WorldSize, FindOrCreateTerrainLayer(folder));
+            Material terrainMaterial = WriteTerrainMaterial(folder + "/Terrain.mat");
 
             // One terrain, and a landscape for each kind of water asked for on it.
             var prefabs = new Dictionary<WaterKind, GameObject>();
@@ -126,7 +127,7 @@ namespace Dystopographica
             ModKitBridge.Install(ModKitBridge.Compile(settings.Folder), installFolder);
         }
 
-        static TerrainData WriteTerrainData(string path, TerrainShape shape, float worldSize)
+        static TerrainData WriteTerrainData(string path, TerrainShape shape, float worldSize, TerrainLayer layer)
         {
             var data = AssetDatabase.LoadAssetAtPath<TerrainData>(path);
             bool isNew = data == null;
@@ -136,6 +137,17 @@ namespace Dystopographica
             data.heightmapResolution = shape.Heights.GetLength(0);
             data.size = new Vector3(worldSize, shape.SizeY, worldSize);
             data.SetHeights(0, 0, shape.Heights);
+
+            // One layer over the whole map. The maps that say where each layer goes are
+            // kept as small as Unity allows: with one layer they say nothing.
+            data.terrainLayers = new[] { layer };
+            data.alphamapResolution = 16;
+            data.baseMapResolution = 16;
+            var everywhere = new float[data.alphamapHeight, data.alphamapWidth, 1];
+            for (int y = 0; y < data.alphamapHeight; y++)
+                for (int x = 0; x < data.alphamapWidth; x++)
+                    everywhere[y, x, 0] = 1f;
+            data.SetAlphamaps(0, 0, everywhere);
 
             // Saved at once. A change that waits in memory can be lost if Unity reloads the file first.
             if (isNew)
@@ -150,7 +162,63 @@ namespace Dystopographica
             return data;
         }
 
-        /// <summary>The terrain's and the normal water's materials are made once and then left alone, so the user's edits to them survive.</summary>
+        /// <summary>
+        /// The terrain's look: black, and barely shiny. Unity's terrain shader takes its
+        /// colour from terrain layers and not from the material, so the look is a layer
+        /// with a black picture. Made once and then left alone, so the user's edits to it
+        /// survive.
+        /// </summary>
+        static TerrainLayer FindOrCreateTerrainLayer(string folder)
+        {
+            string path = folder + "/Terrain Layer.terrainlayer", picturePath = folder + "/Terrain Layer.png";
+            var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);
+            if (layer != null) return layer;
+
+            var picture = new Texture2D(4, 4, TextureFormat.RGB24, false);
+            picture.SetPixels32(new Color32[16]);
+            File.WriteAllBytes(picturePath, picture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(picture);
+            AssetDatabase.ImportAsset(picturePath, ImportAssetOptions.ForceUpdate);
+
+            layer = new TerrainLayer
+            {
+                diffuseTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(picturePath),
+                metallic = 0f,
+                smoothness = 0.03f,
+            };
+            AssetDatabase.CreateAsset(layer, path);
+            return layer;
+        }
+
+        /// <summary>
+        /// The terrain's material. Drawn the ordinary way, every patch of a terrain is a
+        /// draw call of its own, thousands of them on a large map, and those cost more
+        /// than the triangles do. Instanced, the patches go out in a few dozen calls.
+        /// That needs Unity's terrain shader: under any other, instanced terrain is not
+        /// drawn at all. So a material left by an older version of the tool is moved to
+        /// it. Instancing is switched on in the material as well, or the compiled mod
+        /// leaves out the instanced half of the shader.
+        /// </summary>
+        static Material WriteTerrainMaterial(string path)
+        {
+            Shader shader = Shader.Find(TerrainShader);
+            if (shader == null) throw new InvalidOperationException($"The shader \"{TerrainShader}\" is missing. It is part of Unity's Universal Render Pipeline.");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader) { enableInstancing = true };
+                AssetDatabase.CreateAsset(material, path);
+                return material;
+            }
+
+            material.shader = shader;
+            material.enableInstancing = true;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
+            return material;
+        }
+
+        /// <summary>The normal water's material is made once and then left alone, so the user's edits to it survive.</summary>
         static Material FindOrCreateMaterial(string path, Color colour, float smoothness)
         {
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -234,6 +302,7 @@ namespace Dystopographica
                 var terrain = ground.AddComponent<Terrain>();
                 terrain.terrainData = terrainData;
                 terrain.materialTemplate = terrainMaterial;
+                terrain.drawInstanced = true;
                 terrain.shadowCastingMode = ShadowCastingMode.TwoSided;
                 // Unity draws distant terrain with fewer triangles, as long as that moves
                 // nothing up or down by more than this many pixels. At Night City's levels

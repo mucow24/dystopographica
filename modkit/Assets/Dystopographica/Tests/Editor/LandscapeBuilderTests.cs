@@ -80,6 +80,65 @@ namespace Dystopographica.Tests
             Assert.AreSame(Load<Material>("Terrain.mat"), terrain.materialTemplate);
         }
 
+        const string TerrainShader = "Universal Render Pipeline/Terrain/Lit";
+
+        // Drawn the ordinary way, each patch of terrain is a draw call of its own:
+        // thousands of them on a large map. Instancing needs Unity's terrain shader,
+        // which takes its colour from terrain layers and not from the material.
+        [Test]
+        public void Make_DrawsTheTerrainInstanced_WithTheTerrainShaderAndOneBlackLayer()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            var terrain = Load<GameObject>(Custom).GetComponentInChildren<Terrain>();
+            Assert.IsTrue(terrain.drawInstanced);
+            Assert.AreEqual(TerrainShader, terrain.materialTemplate.shader.name);
+            Assert.IsTrue(terrain.materialTemplate.enableInstancing, "or the compiled mod leaves out the shader's instanced half");
+
+            TerrainData data = terrain.terrainData;
+            var layer = Load<TerrainLayer>("Terrain Layer.terrainlayer");
+            Assert.AreEqual(new[] { layer }, data.terrainLayers);
+            Assert.AreSame(Load<Texture2D>("Terrain Layer.png"), layer.diffuseTexture);
+            Assert.AreEqual(0.03f, layer.smoothness, 1e-6f);
+            Assert.AreEqual(0f, layer.metallic);
+
+            var black = new Texture2D(2, 2);
+            black.LoadImage(System.IO.File.ReadAllBytes(Folder + "/Terrain Layer.png"));
+            foreach (Color32 pixel in black.GetPixels32()) Assert.AreEqual(new Color32(0, 0, 0, 255), pixel);
+            UnityEngine.Object.DestroyImmediate(black);
+
+            foreach (float share in data.GetAlphamaps(0, 0, data.alphamapWidth, data.alphamapHeight))
+                Assert.AreEqual(1f, share, "the one layer covers the whole map");
+        }
+
+        [Test]
+        public void Make_OverAModFromBeforeInstancing_MovesItsTerrainMaterialToTheTerrainShader()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+            var material = Load<Material>("Terrain.mat");
+            material.shader = Shader.Find("Universal Render Pipeline/Lit");
+            material.enableInstancing = false;
+            AssetDatabase.SaveAssets();
+
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            // Instanced terrain under the old shader is not drawn at all.
+            material = Load<Material>("Terrain.mat");
+            Assert.AreEqual(TerrainShader, material.shader.name);
+            Assert.IsTrue(material.enableInstancing);
+        }
+
+        [Test]
+        public void Make_Again_LeavesAnEditedTerrainLayerAlone()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+            Load<TerrainLayer>("Terrain Layer.terrainlayer").smoothness = 0.5f;
+
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            Assert.AreEqual(0.5f, Load<TerrainLayer>("Terrain Layer.terrainlayer").smoothness);
+        }
+
         // With no water for a building to stand in, the land is drawn at y = 0, the
         // level the game stands buildings on.
         [Test]
