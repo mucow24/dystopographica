@@ -4,8 +4,8 @@
 /modkit/*
 !/modkit/Assets/
 /modkit/Assets/*
-!/modkit/Assets/Dystopographica/
-!/modkit/Assets/Dystopographica.meta
+!/modkit/Assets/Dystopographika/
+!/modkit/Assets/Dystopographika.meta
 
 # Copies of the ModKit project are the ModKit too.
 /modkit - Copy/

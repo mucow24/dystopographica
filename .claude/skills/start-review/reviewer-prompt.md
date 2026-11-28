@@ -92,7 +92,7 @@ In PowerShell, from the root of your worktree:
 
 ```
 $src = Join-Path (Split-Path (git rev-parse --path-format=absolute --git-common-dir)) "modkit"
-robocopy $src .\modkit /E /XC /XN /XO /MT:16 /NFL /NDL /NP /XD "$src\Assets\Dystopographica" "$src\Temp" "$src\Logs"
+robocopy $src .\modkit /E /XC /XN /XO /MT:16 /NFL /NDL /NP /XD "$src\Assets\Dystopographika" "$src\Temp" "$src\Logs"
 pwsh tools/dev.ps1 test
 ```
 
@@ -174,12 +174,12 @@ style-only changes, and components that are very hard to test, such as the
 top-level window. Check that:
 
 - each logical change has an edit-mode test under
-  `modkit/Assets/Dystopographica/Tests/Editor/`;
+  `modkit/Assets/Dystopographika/Tests/Editor/`;
 - every exclusion is called out in the PR description, with how the change
   was checked instead (a `RenderLandscape` shot, a look in the game). An
   exclusion that is not called out is a finding even when the exclusion
   itself is fair;
-- tests that build mods name them `Dystopographica Test ...` and delete
+- tests that build mods name them `Dystopographika Test ...` and delete
   them afterwards, and no test installs to anything but a temporary
   folder. A test that could touch the game's Mods folder is blocking.
 
@@ -187,7 +187,7 @@ Do not demand tests that would prove nothing. Flag a missing test only when
 a practical one clearly exists, and say which test you mean.
 
 **Repository hygiene** (blocking). Every new file and folder under
-`modkit/Assets/Dystopographica/` is committed with its `.meta` file, and a
+`modkit/Assets/Dystopographika/` is committed with its `.meta` file, and a
 deleted or moved file takes its `.meta` with it. No stray `.meta` without
 its file.
 
@@ -245,7 +245,7 @@ and is no longer a reason to escalate.
 - `.gitignore` and `.gitattributes`: the first keeps the ModKit out of
   git, the second keeps the hook runnable
 - any `*.asmdef` file: assembly references are this package's dependencies
-- anything under `modkit/` outside `modkit/Assets/Dystopographica/`, and
+- anything under `modkit/` outside `modkit/Assets/Dystopographika/`, and
   anything under `docs/reference/`. These are ModKit files and wiki pages
   that belong to Voids Within; the EULA forbids redistributing them and
   this repository is public. The same goes for ModKit assets or wiki text
@@ -364,15 +364,15 @@ Tests: <the summary line from `dev.ps1 test`, e.g. "220 passed, 0 failed, 0 skip
 **This PR:** <what it does instead, or "the same", in a sentence or two>
 
 **Findings**
-1. **[blocking] Correctness** `modkit/Assets/Dystopographica/Editor/Resample.cs:123`:
+1. **[blocking] Correctness** `modkit/Assets/Dystopographika/Editor/Resample.cs:123`:
    <what is wrong and what would fix it>
 2. **[approach] Simplicity**: <...>
-3. **[suggestion] Cleanliness** `modkit/Assets/Dystopographica/Editor/Preview.cs:45`: <...>
+3. **[suggestion] Cleanliness** `modkit/Assets/Dystopographika/Editor/Preview.cs:45`: <...>
 
 **No findings:** <the topics with nothing to report, comma-separated>
 
 **Found outside this PR**   (omit this section when there is nothing)
-- A. `modkit/Assets/Dystopographica/Editor/Smoothing.cs:88`: <the bug, how to trigger it, how sure you are>
+- A. `modkit/Assets/Dystopographika/Editor/Smoothing.cs:88`: <the bug, how to trigger it, how sure you are>
 
 **Verdict: <APPROVE @ `<head sha>` | NEEDS MIKE>**   (omit this line when waiting for the author)
 <for NEEDS MIKE: the reasons, as a short list Mike can read on its own>

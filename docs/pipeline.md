@@ -19,7 +19,7 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
 ## 1. Summary
 
 - The tool is a **Unity Editor package** that the user imports into their own copy of
-  the Dystopika ModKit template project. It adds one window, `Dystopographica > Make
+  the Dystopika ModKit template project. It adds one window, `Dystopographika > Make
   landscape`, that loads a heightmap, previews what will be buildable, writes the
   landscape assets into a mod, and compiles and installs the mod through the ModKit's
   own public compile call. No Python, no external build orchestration.
@@ -296,8 +296,8 @@ Then:
 
 1. Download the release `.unitypackage`.
 2. In the template project: `Assets > Import Package > Custom Package`, import all.
-   Everything lands in `Assets/Dystopographica/`.
-3. `Dystopographica > Make landscape` appears in the menu bar.
+   Everything lands in `Assets/Dystopographika/`.
+3. `Dystopographika > Make landscape` appears in the menu bar.
 
 Updating is importing the newer package over the old one.
 
@@ -526,7 +526,7 @@ areas wide without anyone choosing it. The map is centred on the origin, and the
 is no vertical offset control; the band defines the plane.
 
 **Remembered settings.** Unity keeps a window's fields only while the window stays
-open, so the window also writes its settings to `UserSettings/Dystopographica.json`
+open, so the window also writes its settings to `UserSettings/Dystopographika.json`
 in the project and reads them back when it opens.
 
 **Preview.** A copy of the heightmap shrunk to at most 512 pixels, smoothed, and
@@ -569,13 +569,15 @@ Assets/<ModName>/
   Custom Water.mat, Ripples.png # the custom water's material and its generated ripple texture
   Water.mat                     # the normal water's material, if asked for
   Thumbnail.png
-  Dystopographica~/preset.json  # the window's settings
+  Dystopographika~/preset.json  # the window's settings
 ```
 
-1. **Mod folder.** Created if missing, with `Dystopographica~` inside it first. Unity
+1. **Mod folder.** Created if missing, with `Dystopographika~` inside it first. Unity
    ignores folders ending in a tilde, so the preset is neither imported nor bundled,
    and the folder doubles as the mark that this tool owns the mod: a folder without
-   it is someone else's and is never written to.
+   it is someone else's and is never written to. The project was first spelt
+   "Dystopographica": a mod made then has a `Dystopographica~` folder, which is read
+   and counts as the mark just the same, and is renamed the next time the mod is made.
 2. **Remap and exactness.** Resample to the terrain resolution, smooth, apply the
    curve, giving world heights from `−D` to `+P`. The terrain's `size.y = P + D`.
    Terrain heights are int16, `h = k / 32766`, world `y = y0 + h · size.y`, so the
@@ -701,7 +703,7 @@ Assets/<ModName>/
    the Inspector sets them. Each object is filled in completely before its file is
    written: creating the file first leaves a moment when it holds default values,
    and a test caught Unity reloading it in that moment and losing the real ones.
-8. **Preset**: the window's settings are saved to `Dystopographica~/preset.json`.
+8. **Preset**: the window's settings are saved to `Dystopographika~/preset.json`.
    "Load this mod's saved settings" brings them back; the generator can write the
    same file to hand over its parameters.
 
@@ -711,7 +713,7 @@ resolving. The mod name is the folder name, so a new mod name is a new mod. File
 left by the short-lived landscape-per-size scheme are deleted on the next Make.
 
 **The custom water.** A mod cannot carry scripts, so everything is in a shader,
-`Dystopographica/Water`, which ships in the package and is pulled into the mod by
+`Dystopographika/Water`, which ships in the package and is pulled into the mod by
 the compile because the material uses it. Two copies of one ripple texture slide
 across each other in different directions, in world units, and tilt the surface the
 light bounces off. The surface is navy and smooth, and the
@@ -821,14 +823,14 @@ that moved will float or snap, which is fine for testing.
 
 ### 4.6 Headless entry points
 
-The window and a static `Dystopographica.Cli` class call the same code, so everything
+The window and a static `Dystopographika.Cli` class call the same code, so everything
 the window does can also run without it, in Unity's batch mode, from a preset file:
 
 ```bash
-pwsh tools/dev.ps1 run Dystopographica.Cli.Make preset=<preset.json>
-pwsh tools/dev.ps1 run Dystopographica.Cli.CompileAndInstall preset=<preset.json> install=<folder>
-pwsh tools/dev.ps1 run Dystopographica.Cli.RenderPreview preset=<preset.json> out=<file.png>
-pwsh tools/dev.ps1 run Dystopographica.Cli.RenderLandscape "mod=<mod name>" out=<file.png>
+pwsh tools/dev.ps1 run Dystopographika.Cli.Make preset=<preset.json>
+pwsh tools/dev.ps1 run Dystopographika.Cli.CompileAndInstall preset=<preset.json> install=<folder>
+pwsh tools/dev.ps1 run Dystopographika.Cli.RenderPreview preset=<preset.json> out=<file.png>
+pwsh tools/dev.ps1 run Dystopographika.Cli.RenderLandscape "mod=<mod name>" out=<file.png>
 ```
 
 Arguments are `name=value` pairs, because PowerShell would take a dash-prefixed
@@ -852,9 +854,9 @@ the licence is the one Unity Hub activated.
 ### 4.7 Package structure, dependencies and testing
 
 ```
-Assets/Dystopographica/
+Assets/Dystopographika/
   Editor/
-    Dystopographica.Editor.asmdef
+    Dystopographika.Editor.asmdef
     Heightmap.cs            # a grid of heights, and normalising it
     HeightmapFile.cs        # the PNG decoder, and the encoder for painted maps
     PaintedMap.cs           # §4.2: a map as a picture to paint on, and read back
@@ -875,7 +877,7 @@ Assets/Dystopographica/
   Shaders/
     Water.shader            # the custom water (§4.3)
   Tests/Editor/
-    Dystopographica.Editor.Tests.asmdef
+    Dystopographika.Editor.Tests.asmdef
     *Tests.cs
 ```
 
@@ -949,7 +951,7 @@ defaults above.
 
 ## 6. Calibration landscape (menu item)
 
-`Dystopographica > Make calibration landscape` generates, through the same code path,
+`Dystopographika > Make calibration landscape` generates, through the same code path,
 a synthetic landscape that answers the unknowns in one game session:
 
 - A flat plane at y = 0 across 600 × 600 units with a 5-unit checker and labelled
@@ -1013,9 +1015,9 @@ It is also the end-to-end smoke test for the package.
 ## 8. Repo layout and next steps
 
 ```
-dystopographica/
+dystopographika/
   modkit/                       # the Unity project: an unzipped ModKit template, git-ignored
-    Assets/Dystopographica/     # our package, the only tracked part of modkit/
+    Assets/Dystopographika/     # our package, the only tracked part of modkit/
   tools/dev.ps1                 # headless Unity: compile + test, or run one method
   docs/pipeline.md              # this document
   docs/reference/               # the landscape docs page you exported; local only, git-ignored
@@ -1037,7 +1039,7 @@ working take turns:
   compiles, runs the edit-mode tests, prints compiler errors and failures, and exits.
   This is the red-green loop, and it needs the Unity editor to be closed.
 - **Interactive.** Open `modkit/` from Unity Hub (Add > Add project from disk). The
-  tool is under the `Dystopographica` menu. After a code change, click into the Unity
+  tool is under the `Dystopographika` menu. After a code change, click into the Unity
   window and it recompiles by itself; errors appear in the Console window. Tests can
   also be run from Window > General > Test Runner.
 

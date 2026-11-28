@@ -1,0 +1,27 @@
+{
+    "name": "Dystopographika.Editor.Tests",
+    "rootNamespace": "Dystopographika.Tests",
+    "references": [
+        "Dystopographika.Editor",
+        "Unity.Addressables",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Neo3.ModKit.Public.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

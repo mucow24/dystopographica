@@ -7,7 +7,7 @@
   Compiles the package and runs the edit-mode tests.
 
 .EXAMPLE
-  pwsh tools/dev.ps1 run Dystopographica.Cli.Info
+  pwsh tools/dev.ps1 run Dystopographika.Cli.Info
   Runs one static method with -executeMethod. Extra arguments are passed to Unity.
 
 .NOTES
@@ -61,7 +61,7 @@ function Show-LogHighlights {
     if ($text -match "Multiple Unity instances cannot open the same project|another Unity instance is running") {
         Write-Host "The Unity editor has this project open. Close it and run again." -ForegroundColor Yellow
     }
-    $text | Where-Object { $_ -match "error CS\d+|\[Dystopographica\]" } | Select-Object -Unique | ForEach-Object { Write-Host $_ }
+    $text | Where-Object { $_ -match "error CS\d+|\[Dystopographika\]" } | Select-Object -Unique | ForEach-Object { Write-Host $_ }
 }
 
 switch ($Command) {
@@ -69,7 +69,7 @@ switch ($Command) {
         $results = Join-Path $logs "test-results.xml"
         Remove-Item $results -ErrorAction SilentlyContinue
         # Only our assembly: the ModKit project also carries a sample test from Addressables.
-        $code = Invoke-Unity "test" @("-runTests", "-testPlatform", "EditMode", "-assemblyNames", "Dystopographica.Editor.Tests", "-testResults", $results)
+        $code = Invoke-Unity "test" @("-runTests", "-testPlatform", "EditMode", "-assemblyNames", "Dystopographika.Editor.Tests", "-testResults", $results)
         Show-LogHighlights
         if (-not (Test-Path $results)) {
             Write-Host "FAILED: Unity wrote no test results (exit code $code). See $script:log" -ForegroundColor Red

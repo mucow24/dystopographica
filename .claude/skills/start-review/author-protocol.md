@@ -176,7 +176,7 @@ failed.
 - `gh pr diff <number> --name-only` lists nothing under `.githooks/`,
   `.claude/`, `tools/` or `docs/reference/`, none of `CLAUDE.md`,
   `.gitignore` or `.gitattributes`, no `*.asmdef` file, and nothing under
-  `modkit/` outside `modkit/Assets/Dystopographica/`. (The reviewer
+  `modkit/` outside `modkit/Assets/Dystopographika/`. (The reviewer
   escalates these itself; this is the second check.) A path on this list
   does not stop the merge once Mike has decided, after seeing the
   reviewer's NEEDS MIKE for it, that the change goes in (step 5a).
