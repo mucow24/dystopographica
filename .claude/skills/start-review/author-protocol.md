@@ -174,7 +174,7 @@ failed.
 - `gh pr diff <number> --name-only` lists nothing under `.githooks/`,
   `.claude/`, `tools/` or `docs/reference/`, none of `CLAUDE.md`,
   `.gitignore` or `.gitattributes`, no `*.asmdef` file, and nothing under
-  `modkit/` outside `modkit/Assets/Dystopographica/`. (The reviewer
+  `modkit/` outside `modkit/Assets/Dystopographika/`. (The reviewer
   escalates these itself; this is the second check.)
 - GitHub reports no merge conflict
   (`gh pr view <number> --json mergeable`).
