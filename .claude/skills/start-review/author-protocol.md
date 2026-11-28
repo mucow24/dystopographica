@@ -15,7 +15,9 @@ rules already on main.
 A separate reviewer session reviews the PR and posts its findings as a PR
 comment. You fix what needs fixing and answer in a PR comment. The reviewer
 then posts a verdict: APPROVE, and you merge; or NEEDS MIKE, and you hand
-Mike the reasons. There is one round of fixes for the reviewer's findings.
+Mike the reasons. What Mike answers is his decision: you carry it out and
+relay it to the reviewer, which accepts it as his and gives a new verdict
+(step 5a). There is one round of fixes for the reviewer's findings.
 An approval covers one commit: whenever the branch changes after a verdict,
 the reviewer reviews the change and gives a new verdict (step 4a), as many
 times as that happens. Neither session is limited in how many comments it
@@ -175,7 +177,9 @@ failed.
   `.claude/`, `tools/` or `docs/reference/`, none of `CLAUDE.md`,
   `.gitignore` or `.gitattributes`, no `*.asmdef` file, and nothing under
   `modkit/` outside `modkit/Assets/Dystopographica/`. (The reviewer
-  escalates these itself; this is the second check.)
+  escalates these itself; this is the second check.) A path on this list
+  does not stop the merge once Mike has decided, after seeing the
+  reviewer's NEEDS MIKE for it, that the change goes in (step 5a).
 - GitHub reports no merge conflict
   (`gh pr view <number> --json mergeable`).
 
@@ -219,5 +223,43 @@ always to re-review.
 
 Stage: `Needs Mike`. Give Mike the reviewer's reasons verbatim, your own
 view of each in a line, and a link to the reviewer session, which stays
-open so he can question it. Then stop: no merge, no further fixes, and no
-further messages to the reviewer until Mike says what to do.
+open so he can question it. Put each thing he has to decide as a plain
+question. Then stop: no merge, no further fixes, and no further messages
+to the reviewer until Mike says what to do. When he does, go to step 5a.
+
+## 5a. Mike has decided
+
+Mike's answer in this session is his decision, and it is final. It is the
+approval the NEEDS MIKE verdict was waiting for. Do not ask him to confirm
+it, and do not ask him to repeat it in the reviewer session or on GitHub:
+relaying it is your job, and the reviewer is told to take your relay as
+Mike's own word. A review that sends Mike round a second time to say what
+he has already said is not doing its job.
+
+1. Stage: `Addressing review`. If the decision calls for changes, make
+   them, and only them. Commit so the working tree is clean, and push
+   through the pre-push hook as in step 2.
+2. Post the decision:
+
+   ```
+   ## 🤖 Author: Mike's decision
+   Head is now `<full head sha>`
+
+   1. <the reviewer's reason or finding, in a line>
+      Mike: "<his words, verbatim>"
+      <what you changed in `<short sha>`, or "No change">
+   ```
+
+   Quote Mike exactly and add nothing he did not say. If his answer leaves
+   one of the reviewer's reasons open, ask him about that one before
+   posting, rather than guessing.
+3. Message the reviewer session: `Mike has decided on PR <number>:
+   <comment url>. Head is now <full sha>. Please post a new verdict.`
+4. Stage: `Waiting for verdict`. Tell Mike it has gone back to the
+   reviewer, and end your turn. The new verdict is handled as in step 3.
+   If it is NEEDS MIKE again, it must be for something new; a reviewer
+   that only repeats what Mike has decided, or asks to hear it from him,
+   is wrong, and you tell Mike exactly that.
+
+If Mike tells you to merge without going back to the reviewer, post the
+decision comment for the record and merge, with the current head pinned.
