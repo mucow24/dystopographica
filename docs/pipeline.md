@@ -749,9 +749,13 @@ What it took to get here, each step seen in the game:
 6. The image takes 60% of the colour's place, rising to 84% towards the horizon,
    and the water is a dark navy, (0.11, 0.19, 0.32). Colour and mirror right, but
    the navy a little too dark.
-7. Now: the same blue, as light to the eye as halfway between that navy and the
-   teal of step 5: (0.195, 0.315, 0.51). A test renders all three and holds ours
-   to the middle fifth of the way between the other two.
+7. The same blue, as light to the eye as halfway between that navy and the teal of
+   step 5: (0.195, 0.315, 0.51). A test renders all three and holds ours to the
+   middle fifth of the way between the other two.
+8. Now: tuned by eye in the water test scene. The blue is greyer, (0.27, 0.34,
+   0.44), and still within that middle fifth; the surface is less smooth (0.65,
+   from 0.85); the ripples are a little weaker and faster; the sheen is halved; and
+   the image takes 40% of the colour's place. Not yet seen in the game.
 
 The mirror image is found on the screen (screen-space reflection). By the time the
 water is drawn, the camera has a picture of every solid thing in view and of how

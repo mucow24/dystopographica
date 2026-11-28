@@ -161,7 +161,9 @@ namespace Dystopographika.Tests
         // nothing. A mirror shows a dark thing as dark. So the image takes the place
         // of the water's colour, and a black block shows as a dark shape on lit water.
         // Taking nearly all of its place was too much, though: seen in the game, about
-        // two thirds of that is right, so some of the water's colour shows through.
+        // two thirds of that was better, and tuned by eye in the water test scene it
+        // came down again, to two fifths. So the block shows as clearly darker water,
+        // with more of the water's colour than of the block.
         [Test]
         public void Water_MirrorsDarkThingsToo_ButKeepsSomeOfItsOwnColour()
         {
@@ -172,8 +174,8 @@ namespace Dystopographika.Tests
             // Measured as light, not as the numbers in the picture, which are not in proportion to it.
             Assert.Greater(MeanBrightness(water, OffToOneSide), 30f, "the water itself is lit");
             float lit = MeanLight(water, OffToOneSide), mirroring = MeanLight(water, InFrontOfTheBlock);
-            Assert.Less(mirroring, lit * 0.5f, $"the block shows, dark: {mirroring} against {lit}");
-            Assert.Greater(mirroring, lit * 0.25f, $"but not as in a perfect mirror: {mirroring} against {lit}");
+            Assert.Less(mirroring, lit * 0.7f, $"the block shows, dark: {mirroring} against {lit}");
+            Assert.Greater(mirroring, lit * 0.4f, $"but not as in a perfect mirror: {mirroring} against {lit}");
         }
 
         // Looking out across the water, most of what a mirror would show is sky. The
@@ -235,7 +237,8 @@ namespace Dystopographika.Tests
         // where that one is navy. So in plain grey light it has to come out blue, not
         // blue-green. The first navy was then too dark, and the answer was to split the
         // difference: as light to the eye as halfway between that navy and the teal
-        // before it.
+        // before it. Tuned by eye in the water test scene it then became greyer, so it
+        // has to be clearly blue, but no longer by as much.
         [Test]
         public void Water_IsNavy_NotTurquoise_AndHalfwayBetweenTheTealThatWasTooLightAndTheNavyThatWasTooDark()
         {
@@ -250,7 +253,7 @@ namespace Dystopographika.Tests
             float red = (float)ours.Average(pixel => (float)pixel.r), green = (float)ours.Average(pixel => (float)pixel.g), blue = (float)ours.Average(pixel => (float)pixel.b);
             float light = Lightness(Render(tooLight, sun: true)), dark = Lightness(Render(tooDark, sun: true));
 
-            Assert.Greater(blue, green * 1.25f, $"red {red}, green {green}, blue {blue}");
+            Assert.Greater(blue, green * 1.1f, $"red {red}, green {green}, blue {blue}");
             Assert.Greater(green, red, $"red {red}, green {green}, blue {blue}");
             Assert.That(Mathf.InverseLerp(dark, light, Lightness(picture)), Is.InRange(0.4f, 0.6f),
                 $"ours {Lightness(picture)}, too dark {dark}, too light {light}");

@@ -23,18 +23,19 @@ Shader "Dystopographika/Water"
     {
         // Navy. The normal water's teal, and then that teal 15% darker, both read as
         // turquoise and light in the game beside Night City's water. The first navy,
-        // (0.11, 0.19, 0.32), was too dark. This is the same blue, as light to the eye
-        // as halfway between that navy and the darker teal.
-        _BaseColor ("Colour", Color) = (0.195, 0.315, 0.51, 1)
-        _Smoothness ("Smoothness", Range(0, 1)) = 0.85
+        // (0.11, 0.19, 0.32), was too dark, and the next, (0.195, 0.315, 0.51), split
+        // the difference. This is that blue made greyer, set by eye in the water test
+        // scene along with the smoothness, ripples, sheen and mirror below.
+        _BaseColor ("Colour", Color) = (0.2726999, 0.3360185, 0.4402514, 1)
+        _Smoothness ("Smoothness", Range(0, 1)) = 0.65
         [NoScaleOffset] [Normal] _Ripples ("Ripples", 2D) = "bump" {}
         _RippleSize ("Ripple tile size (units)", Float) = 2
-        _RippleStrength ("Ripple strength", Range(0, 2)) = 0.6
+        _RippleStrength ("Ripple strength", Range(0, 2)) = 0.5
         _RippleContrast ("Ripple contrast", Range(0, 2)) = 0.8
-        [HDR] _SheenColor ("Sheen colour", Color) = (0.08, 0.13, 0.21, 1)
-        _Mirror ("Mirror strength", Range(0, 1)) = 0.6
+        [HDR] _SheenColor ("Sheen colour", Color) = (0.04, 0.065, 0.105, 1)
+        _Mirror ("Mirror strength", Range(0, 1)) = 0.4
         _MirrorWobble ("Mirror wobble", Range(0, 1)) = 0.06
-        _RippleSpeed ("Ripple speed (units per second)", Float) = 0.25
+        _RippleSpeed ("Ripple speed (units per second)", Float) = 0.4
         _Phase ("Clock offset (seconds)", Float) = 0
     }
 
