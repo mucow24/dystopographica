@@ -466,7 +466,8 @@ land that lies below the plane a rise to plane level along the waterline of at m
 default, switches it off for a map that wants the cliff and the steps back, say for
 features one sample wide. The waterline is the line midway between the
 last water sample and the first land sample; before, the first land sample was the
-shoreline. Seen only in the editor so far (2026-11-26), on a painted test coast.
+shoreline. Seen in the game on the painted New York map (2026-11-28): the coast
+is smooth.
 
 **Knee ("Edge softness").** A width `k`, as a share of the value range. Over the first
 `k` past a band edge the height follows a quadratic that leaves the band with no
