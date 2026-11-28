@@ -74,8 +74,9 @@ namespace Dystopographika
         /// even light with nothing to reflect, closer to the game than a sunny day;
         /// distance, how far back the camera stands in units (default 120); height, how
         /// high it stands (default 0.6 of the distance; much more looks down from above); and city,
-        /// "yes" to stand a few lit towers on the shore nearest the middle of the map and
-        /// point the camera at them, to see what the water makes of a city.
+        /// "yes" to stand a few lit towers on the map's largest coast and point the camera
+        /// at them, to see what the water makes of a city. WaterTestScene opens much the
+        /// same scene in the editor, to move about in.
         /// </summary>
         public static void RenderLandscape()
         {
@@ -84,11 +85,10 @@ namespace Dystopographika
             // The map with our own water, unless the other is asked for or the map is dry.
             // A dry map has no such file. The saved settings cannot say: on a painted
             // map the picture decides whether there is water.
-            string customWater = $"Assets/{Argument("mod")}/Landscape{LandscapeSettings.FileSuffix(WaterKind.Custom)}.prefab";
-            WaterKind kind = Argument("water", "custom") == "normal" || !File.Exists(customWater) ? WaterKind.Normal : WaterKind.Custom;
-            string path = $"Assets/{Argument("mod")}/Landscape{LandscapeSettings.FileSuffix(kind)}.prefab";
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (prefab == null) throw new FileNotFoundException("There is no made landscape at " + path);
+            bool custom = Argument("water", "custom") != "normal" && File.Exists(WaterTestScene.PrefabPath(Argument("mod"), WaterKind.Custom));
+            WaterKind kind = custom ? WaterKind.Custom : WaterKind.Normal;
+            string path = WaterTestScene.PrefabPath(Argument("mod"), kind);
+            GameObject prefab = WaterTestScene.Prefab(Argument("mod"), kind);
             float distance = float.Parse(Argument("distance", "120"), CultureInfo.InvariantCulture);
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -116,35 +116,12 @@ namespace Dystopographika
                 bar.GetComponent<MeshRenderer>().sharedMaterial = yellow;
             }
 
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional;
             bool night = Argument("light", "day") == "night";
-            sun.intensity = night ? 0.05f : 1.3f;
-            if (night)
-            {
-                var ambient = new SphericalHarmonicsL2();
-                ambient.AddAmbientLight(new Color(0.06f, 0.06f, 0.08f));
-                RenderSettings.ambientMode = AmbientMode.Custom;
-                RenderSettings.ambientProbe = ambient;
-                RenderSettings.reflectionIntensity = 0f;
-            }
-            sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(35f, 40f, 0f);
-
-            Vector3 subject = Argument("city", "no") == "yes" ? BuildTowersOnTheShore(terrain, landscape.transform.Find("Buildable Plane") != null) : Vector3.zero;
-
-            var camera = new GameObject("Camera").AddComponent<Camera>();
+            WaterTestScene.AddLight(night);
+            if (night) WaterTestScene.AddGlow();
+            Vector3 subject = Argument("city", "no") == "yes" ? WaterTestScene.StandTowers(landscape) : Vector3.zero;
             float height = float.Parse(Argument("height", (distance * 0.6f).ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
-            camera.transform.position = subject + new Vector3(0f, height, -distance);
-            camera.transform.LookAt(subject);
-            // The custom water looks things up in the camera's pictures of the scene.
-            UniversalAdditionalCameraData pictures = camera.GetUniversalAdditionalCameraData();
-            pictures.requiresColorOption = CameraOverrideOption.On;
-            pictures.requiresDepthOption = CameraOverrideOption.On;
-            camera.fieldOfView = 40f;
-            camera.farClipPlane = 5000f;
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0.05f, 0.06f, 0.08f);
+            Camera camera = WaterTestScene.AddCamera(subject, distance, height);
 
             var target = new RenderTexture(1280, 720, 24);
             camera.targetTexture = target;
@@ -158,78 +135,6 @@ namespace Dystopographika
             TerrainData data = terrain.terrainData;
             Debug.Log($"[Dystopographika] Rendered {path}. Terrain size {data.size}, resolution {data.heightmapResolution}, "
                 + $"corner at {terrain.transform.position}, bounds {data.bounds.size}.");
-        }
-
-        /// <summary>
-        /// Stands a row of dark towers with lit windows where the game would stand them,
-        /// at y = 0, at the place nearest the middle of the map that has water just south
-        /// of it (towards the camera). Returns that place. Stand-ins for the player's
-        /// buildings. When the landscape lets buildings stand anywhere, a few small ones
-        /// are stood over the water as well, as the game's own small buildings will be.
-        /// </summary>
-        static Vector3 BuildTowersOnTheShore(Terrain terrain, bool anywhere)
-        {
-            // The city plane is the commonest height of the terrain near the middle.
-            float Ground(float x, float z) => terrain.transform.position.y + terrain.SampleHeight(new Vector3(x, 0f, z));
-            var counts = new System.Collections.Generic.Dictionary<int, int>();
-            for (float z = -20f; z <= 20f; z += 1f)
-                for (float x = -20f; x <= 20f; x += 1f)
-                {
-                    int step = Mathf.RoundToInt(Ground(x, z) * 100f);
-                    counts[step] = counts.TryGetValue(step, out int count) ? count + 1 : 1;
-                }
-            float plane = 0f;
-            int most = 0;
-            foreach (var entry in counts)
-                if (entry.Value > most)
-                {
-                    most = entry.Value;
-                    plane = entry.Key / 100f;
-                }
-            bool Shore(float x, float z) => Mathf.Abs(Ground(x, z) - plane) < 0.01f && Ground(x, z - 2f) < plane - 0.1f && Ground(x, z - 4f) < plane - 0.1f;
-
-            float reach = terrain.terrainData.size.x * 0.4f;
-            Vector3 shore = Vector3.zero;
-            float nearest = float.MaxValue;
-            for (float z = -reach; z <= reach; z += 0.5f)
-            {
-                for (float x = -reach; x <= reach; x += 0.5f)
-                {
-                    if (x * x + z * z >= nearest || !Shore(x, z)) continue;
-                    nearest = x * x + z * z;
-                    shore = new Vector3(x, 0f, z);
-                }
-            }
-
-            // Windows: a small picture of lit and unlit squares, glowing.
-            var windows = new Texture2D(16, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-            var random = new System.Random(7);
-            for (int y = 0; y < windows.height; y++)
-                for (int x = 0; x < windows.width; x++)
-                    windows.SetPixel(x, y, x % 2 == 1 && y % 2 == 1 && random.Next(3) > 0
-                        ? (random.Next(4) == 0 ? new Color(1f, 0.25f, 0.6f) : new Color(1f, 0.85f, 0.5f)) : Color.black);
-            windows.Apply();
-            var wall = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            wall.SetTexture("_BaseMap", windows);
-
-            float[] heights = { 5f, 9f, 3f, 12f, 6f };
-            for (int i = 0; i < heights.Length; i++)
-            {
-                GameObject tower = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                float x = shore.x + (i - 2) * 2.2f;
-                tower.transform.position = new Vector3(x, heights[i] / 2, shore.z + 0.8f + (i % 2) * 1.5f);
-                tower.transform.localScale = new Vector3(1.6f, heights[i], 1.6f);
-                tower.GetComponent<MeshRenderer>().sharedMaterial = wall;
-            }
-            for (int i = 0; anywhere && i < 4; i++)
-            {
-                GameObject small = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                float height = 0.5f + 0.2f * (i % 3);
-                small.transform.position = new Vector3(shore.x + (i - 1.5f) * 1.3f, height / 2, shore.z - 2.5f - (i % 2) * 1.2f);
-                small.transform.localScale = new Vector3(0.7f, height, 0.7f);
-                small.GetComponent<MeshRenderer>().sharedMaterial = wall;
-            }
-            return shore;
         }
 
         static string Argument(string name, string fallback = null)

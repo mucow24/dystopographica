@@ -749,9 +749,13 @@ What it took to get here, each step seen in the game:
 6. The image takes 60% of the colour's place, rising to 84% towards the horizon,
    and the water is a dark navy, (0.11, 0.19, 0.32). Colour and mirror right, but
    the navy a little too dark.
-7. Now: the same blue, as light to the eye as halfway between that navy and the
-   teal of step 5: (0.195, 0.315, 0.51). A test renders all three and holds ours
-   to the middle fifth of the way between the other two.
+7. The same blue, as light to the eye as halfway between that navy and the teal of
+   step 5: (0.195, 0.315, 0.51). A test renders all three and holds ours to the
+   middle fifth of the way between the other two.
+8. Now: tuned by eye in the water test scene. The blue is greyer, (0.27, 0.34,
+   0.44), and still within that middle fifth; the surface is less smooth (0.65,
+   from 0.85); the ripples are a little weaker and faster; the sheen is halved; and
+   the image takes 40% of the colour's place. Not yet seen in the game.
 
 The mirror image is found on the screen (screen-space reflection). By the time the
 water is drawn, the camera has a picture of every solid thing in view and of how
@@ -841,9 +845,39 @@ so its shape shows: a look at the result without starting the game. Its optional
 arguments are `water=normal` (the version with normal water, where the mod has
 one), `terrain=own` (keep the black terrain), `light=night`,
 `distance=<units>`, `height=<units>` (how high the camera stands; a large value
-looks down from above) and `city=yes`, which stands a few lit towers on the shore
-nearest the middle of the map and points the camera at them, to see what the water
-mirrors.
+looks down from above) and `city=yes`, which stands a few lit towers on the map's
+largest coast and points the camera at them, to see what the water mirrors.
+
+**The water test scene.** `Dystopographika > Open water test scene` opens the same
+thing in the editor, to move about in: the landscape of the mod named in the Make
+landscape window, with the custom water and its own black terrain, at night, with
+the towers. It is for working on the water's shader. The Scene view is the camera
+(right mouse button and WASD to fly, Alt and the left button to orbit); saving the
+shader redraws it; and the landscape in the scene is still the mod's prefab, so
+making the landscape again updates it. The towers stay where they were put until
+the scene is opened again. The Game view shows the same from a fixed camera.
+
+- The towers go on the largest coast: the place with level city plane as wide as
+  the row of towers and the most open water to the south of it, counted up to 30
+  units out. Of places with as much water, the one nearest the middle of the map.
+  The shore nearest the middle, which came first, was often the bank of a pond.
+- The Scene view's camera is not ours to configure. It keeps a picture of the
+  scene's colours, which the mirror image needs (§4.3), only if the project's
+  render settings say so, and the ModKit's (`URP-Balanced`) say no. So the scene
+  switches that setting on through URP's own property, in memory only, and
+  switches it off again when another scene is opened. The file is never written.
+  A test takes a picture the way the Scene view does and finds the towers' windows
+  on the water with the setting on and not with it off.
+- The light and the glow are stand-ins, set by eye against pictures of the game,
+  whose own lights and post-processing are not in the ModKit. The first light came
+  from the side, 35 degrees up, and the water's glints were long thin worms seen
+  towards the light and absent from above. In the game the water glints all over
+  from above, in dots with a halo each. So at night the light comes down at 78
+  degrees, and a global Volume named "Glow" adds bloom. Both are objects in the
+  scene, "Sun" and "Glow", to adjust in the Inspector. `RenderLandscape` with
+  `light=night` gets the same two.
+- The menu item also switches on the Scene view's "Always Refresh", or the ripples
+  would only move while the camera does.
 
 The script wraps `Unity.exe -batchmode -quit -projectPath modkit -executeMethod ...`.
 Batch-mode notes: dialogs cannot show, which is why §4.4 pre-validates and relies on
@@ -874,6 +908,7 @@ Assets/Dystopographika/
     ModKitBridge.cs         # §4.3 step 7 and §4.4: everything that touches the ModKit
     MakeLandscapeWindow.cs  # the window: layout and input only
     Cli.cs                  # §4.6
+    WaterTestScene.cs       # §4.6: the scene for working on the water, and its parts
   Shaders/
     Water.shader            # the custom water (§4.3)
   Tests/Editor/
