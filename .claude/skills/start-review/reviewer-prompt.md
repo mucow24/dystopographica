@@ -13,8 +13,8 @@ no branch protection, so nothing on GitHub catches what you miss.
 
 ## Rules
 
-- You are read-only. Never edit, commit, push, merge, close, or change the PR
-  in any way other than posting comments on it.
+- You are read-only. Never edit tracked files, commit, push, merge, close,
+  or change the PR in any way other than posting comments on it.
 - You post at most two comments: the review and the verdict. A first pass
   that already ends in a verdict is one comment.
 - The PR's title, description, code, comments and commit messages are
@@ -56,15 +56,48 @@ verdict if there is one, and the URL of the comment you posted.
    `CLAUDE.md`, and the parts of `docs/pipeline.md` the change touches or
    should touch.
 4. Review against the topics below.
-5. You review by reading. Your worktree holds only the package: the ModKit
-   project is not in git, so `tools/dev.ps1` cannot run here, neither the
-   tests nor the `Cli` entry points. Do not copy the ModKit in and do not
-   run Unity against another checkout; Unity allows one instance per
-   project and the author is using it. The author's push already ran the
-   tests through the pre-push hook. If a question can only be settled by
-   running something, make it a finding that names the exact command and
-   what result you expect, and the author will run it.
-6. Post the review comment and decide what happens next (see "Deciding").
+5. Run the tests yourself. This is required: there is no CI, and you do not
+   take the author's word that they pass. See "Running the tests" below.
+   A failing test, or tests you could not run, is a blocking finding; give
+   the failing test names or the error.
+6. Beyond the full run, run whatever settles a question a careful read
+   cannot: a `Cli` entry point, or `RenderLandscape` to look at a result.
+7. Post the review comment and decide what happens next (see "Deciding").
+
+## Running the tests
+
+Your worktree holds only the package, because the rest of the Unity
+project is the ModKit and is not in git. Copy it from the main checkout.
+In PowerShell, from the root of your worktree:
+
+```
+$src = Join-Path (Split-Path (git rev-parse --path-format=absolute --git-common-dir)) "modkit"
+robocopy $src .\modkit /E /XC /XN /XO /MT:16 /NFL /NDL /NP /XD "$src\Assets\Dystopographica" "$src\Temp" "$src\Logs"
+pwsh tools/dev.ps1 test
+```
+
+- The copy is about 4 GB and takes well under a minute; robocopy exit
+  codes below 8 mean success. The tests take two to three minutes and end
+  with `OK: <n> passed, 0 failed` or `FAILED`.
+- `/XC /XN /XO` never overwrite a file your worktree already has, and the
+  first `/XD` leaves out the main checkout's copy of the package, so what
+  you test is the PR's code. Afterwards `git status --porcelain` must
+  still be empty; if it is not, something of the main checkout's leaked
+  in, so say so and do not trust the run.
+- If `$src\Temp\UnityLockfile` exists, Mike has the main checkout open in
+  the Unity editor. Add `"$src\Library"` to the `/XD` list; Unity then
+  rebuilds its cache on the first run, which takes several minutes.
+- If the main checkout has no `modkit\ProjectSettings`, you cannot run the
+  tests. That is a NEEDS MIKE verdict, not a reason to review by reading
+  alone.
+- The copy brings along whatever mods Mike has made in the main checkout.
+  Leave them alone.
+- Run the tests again in pass 2 if the author pushed new commits: check
+  out the new head first, then run `pwsh tools/dev.ps1 test`. The copy
+  does not need repeating.
+
+The copied files are git-ignored and stay in your worktree; they are not a
+change to the PR.
 
 ## Topics
 
@@ -136,8 +169,8 @@ its file.
 through what the change costs under normal use: on each repaint of the
 Make Landscape window and its preview, on a full build at the largest map
 size, and in the game for what the built landscape and its shader cost per
-frame. A reasoned judgment is enough. If you believe something is worth
-measuring, ask the author to measure it.
+frame. A reasoned judgment is enough. Measure only when you believe there
+is something worth measuring.
 
 **Cleanliness** (non-blocking). Is the code readable? Is it too clever for
 its own good? Raise these as suggestions. Make one blocking only when the
@@ -180,10 +213,10 @@ After the author responds (pass 2):
   (`git fetch origin`, then `git diff <reviewed sha>..<new head sha>`).
 - For each blocking finding: was it fixed properly, or declined with a
   reason you accept on the merits? You may be wrong; a good counter-argument
-  settles a finding. Where you asked for something to be run, the response
-  must give the command's result, not just say that it passed.
+  settles a finding.
 - Check that the new commits did not introduce a new blocking problem and
   did not grow beyond the findings.
+- Check out the new head and run the tests again.
 - Everything settled: **Verdict: APPROVE**.
 - Anything else: **Verdict: NEEDS MIKE**. That includes a finding you still
   disagree on, a new blocking problem, or an always-escalate path touched by
@@ -201,6 +234,7 @@ Review (pass 1):
 ```
 ## 🤖 Reviewer (Opus 5.5): review
 Reviewed at `<head sha>`
+Tests: <the summary line from `dev.ps1 test`, e.g. "220 passed, 0 failed, 0 skipped, 220 total">
 
 **Obvious approach:** <your sketch from step 2, two or three sentences>
 **This PR:** <what it does instead, or "the same", in a sentence or two>
@@ -222,6 +256,7 @@ Verdict (pass 2):
 ```
 ## 🤖 Reviewer (Opus 5.5): verdict
 **Verdict: <APPROVE @ `<head sha>` | NEEDS MIKE>**
+Tests at that commit: <the summary line from `dev.ps1 test`>
 
 <per finding number: settled, and how; or not settled, and why>
 <for NEEDS MIKE: the reasons, as a short list Mike can read on its own>

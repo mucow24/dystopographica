@@ -100,16 +100,14 @@ Paste the comment into the chat, then:
      believe the reviewer is wrong, do not fix it and do not ignore it:
      decline it with your reason. Apply a `[suggestion]` when it is a clear
      and cheap improvement; otherwise decline it in a line.
-  2. The reviewer's checkout has no Unity project, so it cannot run the
-     tests, the `Cli` entry points or `RenderLandscape`. Where a finding
-     asks you to run something, run it and put the result in your
-     response.
-  3. Keep the fixes to the findings. Do not widen the PR.
-  4. Commit everything, including the `.meta` file of each new file, so
+  2. Keep the fixes to the findings. Do not widen the PR.
+  3. Commit everything, including the `.meta` file of each new file, so
      the working tree is clean, then push. The pre-push hook runs the
-     tests; if it refuses the push, fix the cause. Never force-push and
+     tests; if it refuses the push, fix the cause. (If the cause is that
+     this checkout has no Unity project, "Running the tests" in
+     `reviewer-prompt.md` has the copy command.) Never force-push and
      never use `--no-verify`.
-  5. Post the response with `gh pr comment <number> --body-file <file>`:
+  4. Post the response with `gh pr comment <number> --body-file <file>`:
 
      ```
      ## 🤖 Author: response
@@ -119,10 +117,10 @@ Paste the comment into the chat, then:
      2. Declined: <reason>
      ```
 
-  6. Send the reviewer session a message (`SendMessage` to its `local_…`
+  5. Send the reviewer session a message (`SendMessage` to its `local_…`
      id): `Author response posted on PR <number>: <comment url>. Head is
      now <full sha>.` Nothing else; the argument belongs in the PR comment.
-  7. Stage: `Waiting for verdict`. Summarise for Mike what you fixed and
+  6. Stage: `Waiting for verdict`. Summarise for Mike what you fixed and
      what you declined, and end your turn.
 
 ## 3. When the reviewer has given its verdict
@@ -146,6 +144,8 @@ up and try again; go to step 5 and say which one failed.
   `.gitignore` or `.gitattributes`, no `*.asmdef` file, and nothing under
   `modkit/` outside `modkit/Assets/Dystopographica/`. (The reviewer
   escalates these itself; this is the second check.)
+- The verdict comment carries a `Tests` line (in a one-comment review,
+  the review's own) that reports no failures.
 - GitHub reports no merge conflict
   (`gh pr view <number> --json mergeable`).
 
