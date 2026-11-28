@@ -29,14 +29,17 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
   the city grid, plus three small ScriptableObjects, compiled to an Addressables
   bundle with a `manifest.json`. The buildable grid is a 50 × 50 unit square centred
   on the origin at world y = 0; only surface at y = 0 is buildable.
-- **Heights are remapped by a levels curve, nothing else.** Three cursors on a
+- **Heights are remapped by a levels curve, and the shore is then sloped.** Three cursors on a
   histogram of the heightmap set the shoreline and a band of input heights that
   becomes the city plane, and two numbers set the in-game height of the highest
   point and, on a dry map, the depth of the lowest. With water, the water and the
   sea bed lie at fixed levels (§4.3). The curve is monotone and applied per
   pixel, so the terrain's shape is preserved and no masks or image editing are
   needed. This is what makes real-world elevation data of mostly flat areas usable
-  directly.
+  directly. The one thing that is not per pixel is the shore: on a map with water,
+  the samples within a few of the waterline get heights from their distance to it,
+  so that the coast is drawn between samples and not along them in steps (§4.2,
+  on by default).
 - One map per mod, made for one map size. The game widens the build area at 200%
   and 400% but never scales the landscape, so the map is sized against the build
   area of the size chosen in the window, 400% by default as the Workshop
@@ -55,7 +58,7 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
 |---|---|---|
 | Where the tool lives | Editor-only C# inside the user's ModKit project | Their ModKit does the compile; nothing of Voids Within's ships in our package; the editor gives preview and touch-up for free |
 | Distribution | `.unitypackage` (same mechanism the ModKit uses for updates) | Zero new concepts for modders |
-| Heightmap handling | A global, monotone levels curve with a plateau (three cursors: water, plane start, plane end) plus optional input smoothing | Works on raw real-world data without an image editor; preserves terrain shape. Region-based flattening of the buildable square was rejected because what is *not* flat inside the square is the point of a custom landscape |
+| Heightmap handling | A global, monotone levels curve with a plateau (three cursors: water, plane start, plane end) plus optional input smoothing; on a map with water, a sloped shore within a few samples of the waterline (§4.2), which can be switched off | Works on raw real-world data without an image editor; preserves terrain shape. The curve alone draws coasts in steps one sample wide. Region-based flattening of the buildable square was rejected because what is *not* flat inside the square is the point of a custom landscape |
 | Vertical scale | Two numbers, one per side of the plane: the in-game height of the highest point and the in-game depth of the lowest. With water the second gives way to a fixed sea bed | Terrain above the playfield often needs different scaling from terrain below it; typing where the extremes should land is more direct than a units-per-value factor |
 | Water height | Fixed: 0.062 under the drawn land, Night City's levels (§4.3). The water cursor only picks the shoreline | In real coastal data the sea is barely lower than the land, so a height read off the curve put the water level with the city. A depth field came next. It went on 2026-11-24, once buildings could stand anywhere: the level then has to suit a building standing in the water |
 | Landscapes per mod | One map at one size, chosen in the window (100%, 200% or 400%; default 400%). A map with water is one landscape, with the custom water; ticking "Also make a version with normal water" adds a second on the same terrain, "(normal water)". Re-run overwrites in place | The game does not scale a landscape for a larger map size. A landscape per size was tried on 2026-11-23 and dropped the same day: three sizes times two waters was too much to choose from, and one 400% map already works at every size, on its middle, as the Workshop maps do. The smaller sizes stay available for maps that should fill a small build area exactly. Until 2026-11-24 every map with water got both waters; the custom one is good enough now to be the default |
@@ -457,6 +460,16 @@ from the waterline they are, and the waterline then runs between samples:
    water's level, reaching the city plane at its upper end. That covers every sample
    the terrain uses to draw the waterline. Over the next sample the slope gives way
    to the land's own height on one side and to the bed on the other.
+
+Why not just let the curve run on below `w`, down to the bed, with no cliff? That
+is a few lines and stays per pixel, and it puts the waterline on the `w` contour of
+the smoothed heightmap. But it is only as smooth as that heightmap is blurred. At a
+smoothing of 1 pixel it does nearly as well as this; at half a pixel it leaves a
+coast of slope 1 in 3 wandering 0.31 of a sample where this leaves 0.06, hardly
+better than the cliff's 0.34 (the PR 6 reviewer's simulation). A painted map has a
+hard edge between blue and green, and the maps made so far use smoothings of 0 and
+0.59, because more blurs the hills as well. The shore should not depend on that
+setting.
 
 A coast at 45° comes out straight, and the steps of a shallow one shrink from a
 whole sample to under a third. The price is a beach about two samples wide (0.2
