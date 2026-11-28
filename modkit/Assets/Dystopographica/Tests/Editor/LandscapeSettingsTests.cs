@@ -464,5 +464,15 @@ namespace Dystopographica.Tests
             settings.landscapeName = "Valley";
             Assert.AreEqual("Valley", settings.DisplayName);
         }
+
+        [Test]
+        public void SmoothShores_AreOn_UnlessSwitchedOff()
+        {
+            Assert.IsTrue(new LandscapeSettings().smoothShore);
+            Assert.IsTrue(LandscapeSettings.FromJson("{\"modName\": \"Made before the setting\"}").smoothShore, "a preset saved before the setting existed");
+
+            var sharp = new LandscapeSettings { smoothShore = false };
+            Assert.IsFalse(LandscapeSettings.FromJson(sharp.ToJson()).smoothShore);
+        }
     }
 }

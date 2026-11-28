@@ -317,6 +317,7 @@ Updating is importing the newer package over the old one.
 │ Mapping                                                              │
 │   Plane end, Plane start                      sliders, 0 to 1        │
 │   [x] Water   Water level (slider)                                   │
+│   [x] Smooth shores                                                  │
 │   Map size [400% ▾]   Build area (% of map) [100]                    │
 │   Peak height [20]   Lowest depth [2] (on a dry map only)            │
 │   Fill specks under (px) [0]   Smoothing [1]   Edge softness [0.01]  │
@@ -410,7 +411,7 @@ compressed until they are scenery, a river two metres deep exaggerated until it 
 as water. Moving a cursor changes the slopes, never where the extremes land. If the
 band reaches the top or bottom of the range, that side has no terrain.
 
-The curve is monotone and applied per pixel, so contour lines stay where they are and
+The curve is monotone and applied per pixel (but for the shore, below), so contour lines stay where they are and
 the band collapses to a plateau wherever it occurs on the map. The shoreline is the
 contour where the heightmap equals `w`. Land between `w` and `a` is shore: cursors
 together give a quay wall, apart give a beach slope. The bar keeps `w ≤ a ≤ b`,
@@ -436,6 +437,36 @@ causeway lay about 0.45 units down and was covered in them; south of it the bay 
 shape is never seen, and putting all of it two units down kept every stretch of
 water clear of the marks. The marks only arise where the terrain carries a
 collider. It no longer does (§4.3), and the bed now lies just under the water.
+
+**The shore is a slope, not a cliff.** The curve drops from the water's level to the
+bed in one step at `w`, so each terrain sample is either land or bed, and a coast
+drawn straight from that follows the grid of samples: a staircase with steps one
+sample wide. A painted map is the same, since blue against green is already yes or
+no. Twice the resolution only halves the steps. The terrain between two samples is a
+straight line, though, and it meets the water wherever that line crosses the
+water's level. So `Shore` gives the samples beside a coast heights that say how far
+from the waterline they are, and the waterline then runs between samples:
+
+1. Mark every sample under water (`t < w`), blur the marks by one sample, and call
+   the half-way contour the waterline. The blur is what turns a staircase into a
+   line. It also rounds things off: water or land a single sample wide is lost,
+   anything two wide survives.
+2. Measure each sample's distance to that line, in samples, from where the line
+   cuts its row and its column (`1/d² = 1/dx² + 1/dy²`, exact for a straight line).
+3. Within 1.5 samples of the line the height is one straight slope through the
+   water's level, reaching the city plane at its upper end. That covers every sample
+   the terrain uses to draw the waterline. Over the next sample the slope gives way
+   to the land's own height on one side and to the bed on the other.
+
+A coast at 45° comes out straight, and the steps of a shallow one shrink from a
+whole sample to under a third. The price is a beach about two samples wide (0.2
+units at 1025 samples over 100 units) around every coast, hills included, and on
+land that lies below the plane a rise to plane level along the waterline of at most
+`W`, 0.062. Dry maps are untouched. The window's "Smooth shores" box, on by
+default, switches it off for a map that wants the cliff and the steps back, say for
+features one sample wide. The waterline is the line midway between the
+last water sample and the first land sample; before, the first land sample was the
+shoreline. Seen only in the editor so far (2026-11-26), on a painted test coast.
 
 **Knee ("Edge softness").** A width `k`, as a share of the value range. Over the first
 `k` past a band edge the height follows a quadratic that leaves the band with no
@@ -795,6 +826,7 @@ Assets/Dystopographica/
     Ripples.cs              # generates the custom water's ripple texture
     Histogram.cs
     HeightCurve.cs          # §4.2: band, two sides, knee
+    Shore.cs                # §4.2: the sloped shore that keeps coasts off the sample grid
     TerrainHeights.cs       # §4.3 step 2: quantisation and the exact plane
     Preview.cs              # preview colours, plane coverage, thumbnail crop
     LandscapeSettings.cs    # the window's fields, cursor rules, problems, preset

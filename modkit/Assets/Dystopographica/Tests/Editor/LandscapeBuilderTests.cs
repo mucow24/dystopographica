@@ -261,9 +261,12 @@ namespace Dystopographica.Tests
                 for (int x = 13; x <= 19; x++) Assert.AreEqual(0.18f, Ground(x), 1e-4f, $"{file}: the city plane, column {x}");
                 Assert.AreEqual(0.118f, prefab.transform.Find("Water").localPosition.y, 1e-6f, file + ": the water");
                 Assert.AreEqual(20f, prefab.transform.Find("Water").localScale.x, file + ": as wide as the map (Unity's plane is 10 units wide)");
-                // Column 4 holds the value 0.125, the water cursor: the shoreline.
-                Assert.AreEqual(0.118f, Ground(4), 1e-3f, file + ": the shoreline");
-                Assert.AreEqual(-0.08f, Ground(3), 1e-3f, file + ": the sea bed, just under the water");
+                // Column 4 holds the value 0.125, the water cursor: the first land. The shore
+                // is a slope through the water's level midway between it and column 3.
+                Assert.Greater(Ground(4), 0.118f, file + ": the first land is above the water");
+                Assert.Less(Ground(3), 0.118f, file + ": the last water is under it");
+                Assert.AreEqual(0.118f, (Ground(3) + Ground(4)) / 2, 1e-3f, file + ": the shoreline");
+                Assert.AreEqual(-0.08f, Ground(1), 1e-3f, file + ": the sea bed, just under the water");
                 // Unity draws distant terrain with fewer triangles while that moves nothing up or
                 // down by more than this many pixels. A shore that is a step of a quarter of a
                 // unit is under five pixels from quite near, and blurring the step moves the
@@ -271,6 +274,22 @@ namespace Dystopographica.Tests
                 Assert.AreEqual(1f, terrain.heightmapPixelError, file + ": the coast stays sharp from far away");
                 Assert.AreEqual(0.18f + 10f, Ground(32), 1e-3f, file + ": and the peak its height above it");
             }
+        }
+
+        [Test]
+        public void Make_WithSharpShores_DropsFromTheShorelineToTheBedInOneStep()
+        {
+            LandscapeSettings settings = Settings();
+            settings.water = 0.125f;
+            settings.smoothShore = false;
+
+            LandscapeBuilder.Make(settings, Ramp());
+
+            var terrain = Load<GameObject>(Custom).GetComponentInChildren<Terrain>();
+            float Ground(int column) => terrain.transform.localPosition.y + terrain.terrainData.GetHeight(column, 16);
+            // Column 4 holds the value 0.125, the water cursor: the shoreline.
+            Assert.AreEqual(0.118f, Ground(4), 1e-3f, "the shoreline, at the water's level");
+            Assert.AreEqual(-0.08f, Ground(3), 1e-3f, "the sea bed, right beside it");
         }
 
         [Test]

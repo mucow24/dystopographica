@@ -352,6 +352,9 @@ namespace Dystopographica
                 using (new EditorGUI.DisabledScope(!settings.waterPlane))
                     CursorSlider(LandscapeSettings.Water, settings.water, "Water level", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
             }
+            // Outside the cursors' block: a painted map has no cursors, and has shores all the same.
+            using (new EditorGUI.DisabledScope(!shown.waterPlane))
+                settings.smoothShore = EditorGUILayout.Toggle(new GUIContent("Smooth shores", "On, the land comes down to the water in a short slope and the coast is a smooth line. It rounds corners and loses water or land a single heightmap pixel wide. Off, the shore is a cliff and the coast follows the heightmap's pixels in steps."), settings.smoothShore);
 
             settings.mapSize = EditorGUILayout.IntPopup(
                 new GUIContent("Map size", "The game's map size this landscape is made for. The game never scales a landscape, it only widens the build area, so the map is sized to fill the build area of one size. A 400% map also works at 100% and 200%, where the city sits on the middle of it. A 100% map is offered at 100% only. A 200% map can be chosen at 400% too, but will show bare ground at its edges there."),

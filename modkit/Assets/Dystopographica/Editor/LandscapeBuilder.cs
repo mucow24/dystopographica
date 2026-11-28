@@ -70,7 +70,7 @@ namespace Dystopographica
             string folder = settings.Folder;
             Heightmap normalized = source.Normalized();
             Heightmap terrainMap = WithoutSpecks(TerrainMap(normalized, settings.smoothing), normalized.Width, settings);
-            TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.peakHeight, settings.BedDrop);
+            TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.peakHeight, settings.BedDrop, settings.smoothShore);
             TerrainData terrainData = WriteTerrainData(folder + "/Terrain Data.asset", shape, settings.WorldSize);
             Material terrainMaterial = FindOrCreateMaterial(folder + "/Terrain.mat", Color.black, 0.03f);
 
