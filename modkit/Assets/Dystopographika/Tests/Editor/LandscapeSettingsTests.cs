@@ -239,6 +239,35 @@ namespace Dystopographika.Tests
             Assert.AreEqual(expected, LandscapeSettings.BuildAreaScale(percent), 1e-4f);
         }
 
+        // A unit is taken to be 200 m, which makes the 400% build area 20 km wide. It
+        // comes from the game's files: a mod of real towers and the game's own cars.
+        [TestCase(100, 10000f)]
+        [TestCase(400, 20000f)]
+        public void Metres_MakeThe400PercentBuildAreaTwentyKilometresWide(int mapSize, float expected)
+        {
+            Assert.AreEqual(expected, LandscapeSettings.Metres(new LandscapeSettings { mapSize = mapSize }.BuildArea), 0.01f);
+        }
+
+        // What the window shows beside a height typed in units.
+        [TestCase(20f, "4,000 m")]
+        [TestCase(2f, "400 m")]
+        [TestCase(0.062f, "12 m")]
+        [TestCase(0f, "0 m")]
+        public void MetresText_IsTheHeightInWholeMetres(float units, string expected)
+        {
+            Assert.AreEqual(expected, LandscapeSettings.MetresText(units));
+        }
+
+        // A computer set to German writes four thousand as "4.000", which reads as four.
+        [Test]
+        public void MetresText_IsWrittenTheSameWayWhateverTheComputersLanguage()
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            try { Assert.AreEqual("4,000 m", LandscapeSettings.MetresText(20f)); }
+            finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+        }
+
         // A map with water is one landscape, with our own water. The same map with
         // normal water is added only when it is asked for, second and under a longer
         // name. A dry map is a single landscape either way.
