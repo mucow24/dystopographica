@@ -869,6 +869,15 @@ the scene is opened again. The Game view shows the same from a fixed camera.
   the row of towers and the most open water to the south of it, counted up to 30
   units out. Of places with as much water, the one nearest the middle of the map.
   The shore nearest the middle, which came first, was often the bank of a pond.
+- The five towers on the land are the sizes of the game's own, so that the scene
+  doubles as a check of a landscape's heights: 1.3, 1.5, 2.6, 3.9 and 5.2 units
+  tall and 0.9 wide. Those are the heights a tenth, a quarter, half, three quarters
+  and nine tenths of the game's 140 stock towers come under, and the middle width,
+  measured in its files on 2026-12-01. Their windows are in storeys 0.03 units
+  apart, as the stock towers' painted rows are. Until then the towers were 3 to 12
+  units tall and 1.6 wide, with 16 storeys each whatever the height: taller than
+  all but a few of the game's. The small buildings over the water are not
+  measured against anything.
 - The Scene view's camera is not ours to configure. It keeps a picture of the
   scene's colours, which the mirror image needs (§4.3), only if the project's
   render settings say so, and the ModKit's (`URP-Balanced`) say no. So the scene

@@ -43,7 +43,7 @@ namespace Dystopographika
             view.sceneViewState.showImageEffects = true;
             view.sceneViewState.alwaysRefresh = true;
             // From the south, looking a little down at the towers across the water.
-            view.LookAt(towers + Vector3.up * 3f, Quaternion.Euler(12f, 0f, 0f), 14f);
+            view.LookAt(towers + Vector3.up * 1.5f, Quaternion.Euler(12f, 0f, 0f), 6f);
         }
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace Dystopographika
             AddLight(night: true);
             AddGlow();
             Vector3 towers = StandTowers(landscape);
-            AddCamera(towers, distance: 40f, height: 10f);
+            AddCamera(towers, distance: 17f, height: 4.5f);
             KeepAPictureOfTheScene();
             return towers;
         }
@@ -268,19 +268,32 @@ namespace Dystopographika
             return new Vector3(corner.x + (coast.Value.x + 0.5f) * Cell, 0f, corner.z + (coast.Value.y + 0.5f) * Cell);
         }
 
+        // The towers are the sizes of the game's own, so that a landscape's heights can
+        // be judged against them. Measured in the game's files, over its 140 stock
+        // towers: a tenth are under 1.3 units tall, a quarter under 1.5, half under 2.6,
+        // three quarters under 3.9 and nine tenths under 5.2. The middle one is 0.9
+        // wide, and their rows of painted windows are about 0.03 apart.
+        static readonly float[] TowerHeights = { 2.6f, 3.9f, 1.5f, 5.2f, 1.3f };
+        const float TowerWidth = 0.9f;
+        const float Storey = 0.03f;
+
         /// <summary>
         /// Stands a row of dark towers with lit windows where the game would stand them,
         /// at y = 0, on the landscape's largest coast, facing south over the water.
-        /// Returns that place. Stand-ins for the player's buildings. When the landscape
-        /// lets buildings stand anywhere, a few small ones are stood over the water as
-        /// well, as the game's own small buildings will be.
+        /// Returns that place. Stand-ins for the player's buildings, and the sizes of
+        /// the game's own. When the landscape lets buildings stand anywhere, a few
+        /// small ones are stood over the water as well, as the game's own small
+        /// buildings will be.
         /// </summary>
         public static Vector3 StandTowers(GameObject landscape)
         {
             Vector3 shore = Coast(landscape);
             bool anywhere = landscape.transform.Find("Buildable Plane") != null;
 
-            // Windows: a small picture of lit and unlit squares, glowing.
+            // Windows: a small picture of lit and unlit squares, glowing, 8 windows across
+            // and 16 storeys up, repeated over each tower. It has no smaller copies of
+            // itself: from far off those blur the windows into a dim wash that neither
+            // glows nor shows in the water, where the game's towers are dots of light.
             var windows = new Texture2D(16, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
             var random = new System.Random(7);
             for (int y = 0; y < windows.height; y++)
@@ -291,9 +304,8 @@ namespace Dystopographika
             var wall = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             wall.SetTexture("_BaseMap", windows);
 
-            float[] heights = { 5f, 9f, 3f, 12f, 6f };
-            for (int i = 0; i < heights.Length; i++)
-                Tower(wall, new Vector3(shore.x + (i - 2) * 2.2f, 0f, shore.z + 0.8f + (i % 2) * 1.5f), 1.6f, heights[i]);
+            for (int i = 0; i < TowerHeights.Length; i++)
+                Tower(wall, new Vector3(shore.x + (i - 2) * 1.2f, 0f, shore.z + 0.6f + (i % 2) * 0.9f), TowerWidth, TowerHeights[i]);
             for (int i = 0; anywhere && i < 4; i++)
                 Tower(wall, new Vector3(shore.x + (i - 1.5f) * 1.3f, 0f, shore.z - 2.5f - (i % 2) * 1.2f), 0.7f, 0.5f + 0.2f * (i % 3));
             return shore;
@@ -305,7 +317,10 @@ namespace Dystopographika
             tower.name = "Tower";
             tower.transform.position = foot + Vector3.up * (height / 2);
             tower.transform.localScale = new Vector3(width, height, width);
-            tower.GetComponent<MeshRenderer>().sharedMaterial = wall;
+            // Its own copy of the wall, with as many windows as it has room for.
+            var itsWall = new Material(wall);
+            itsWall.SetTextureScale("_BaseMap", new Vector2(width / (8 * Storey), height / (16 * Storey)));
+            tower.GetComponent<MeshRenderer>().sharedMaterial = itsWall;
         }
     }
 }

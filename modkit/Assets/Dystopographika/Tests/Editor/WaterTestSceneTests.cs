@@ -142,6 +142,31 @@ namespace Dystopographika.Tests
             Assert.Less(Vector3.Angle(camera.transform.forward, towers + Vector3.up * 3f - camera.transform.position), 15f, "looking at the towers");
         }
 
+        // The scene is where a landscape's heights are checked against buildings, so the
+        // towers are the sizes of the game's own. Measured in its files, over its 140
+        // stock towers: a tenth are under 1.3 units tall, a quarter under 1.5, half
+        // under 2.6, three quarters under 3.9 and nine tenths under 5.2; the middle
+        // one is 0.9 wide; and their rows of windows are about 0.03 apart.
+        [Test]
+        public void TheTowersOnTheLand_AreTheSizesOfTheGamesOwn_WithWindowsToMatch()
+        {
+            MakeACoast();
+
+            Vector3 towers = WaterTestScene.Open(ModName);
+
+            Transform[] onLand = Object.FindObjectsOfType<MeshRenderer>().Select(r => r.transform)
+                .Where(t => t.name == "Tower" && t.position.z > towers.z).OrderBy(t => t.localScale.y).ToArray();
+            Assert.That(onLand.Select(t => t.localScale.y), Is.EqualTo(new[] { 1.3f, 1.5f, 2.6f, 3.9f, 5.2f }).Within(1e-4f));
+            foreach (Transform tower in onLand)
+            {
+                Assert.AreEqual(0.9f, tower.localScale.x, 1e-4f);
+                Assert.AreEqual(0.9f, tower.localScale.z, 1e-4f);
+                // The picture of windows is 16 storeys tall, and is repeated up the tower.
+                float picturesUp = tower.GetComponent<MeshRenderer>().sharedMaterial.GetTextureScale("_BaseMap").y;
+                Assert.AreEqual(0.03f, tower.localScale.y / (picturesUp * 16), 1e-4f, "a storey");
+            }
+        }
+
         [Test]
         public void Open_SaysSo_WhenTheModHasNoCustomWater()
         {
