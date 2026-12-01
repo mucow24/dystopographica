@@ -370,10 +370,14 @@ namespace Dystopographika
             float newShare = EditorGUILayout.Slider(new GUIContent("Build area (% of map)", "How much of the map's width the build area covers. At 100 the whole map is the build area. Lower it to leave scenery around the city: at 50 the build area is the middle half."), share, 5f, 100f);
             if (newShare != share) settings.buildAreaShare = newShare / 100f;
             EditorGUILayout.LabelField(" ", $"In the game the map is {settings.WorldSize:0.#} units wide, and the {settings.mapSize}% build area is {settings.BuildArea:0.#}.", EditorStyles.wordWrappedMiniLabel);
-            settings.peakHeight = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height", "How far the heightmap's highest point rises above the city plane, in units. On a painted map, the height of white."), settings.peakHeight));
+            settings.peakHeight = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height", "How far the heightmap's highest point rises above the city plane, in units. On a painted map, the height of white. A unit is about 200 m."), settings.peakHeight));
+            EditorGUILayout.LabelField(" ", $"About {LandscapeSettings.MetresText(settings.peakHeight)} above the city.", EditorStyles.wordWrappedMiniLabel);
             // Only a dry map has one. With water, the sea bed lies at a fixed level just under it.
             if (!shown.waterPlane)
-                settings.lowestDepth = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth", "How far the heightmap's lowest point drops below the city plane, in units. On a painted map, the depth of black."), settings.lowestDepth));
+            {
+                settings.lowestDepth = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth", "How far the heightmap's lowest point drops below the city plane, in units. On a painted map, the depth of black. A unit is about 200 m."), settings.lowestDepth));
+                EditorGUILayout.LabelField(" ", $"About {LandscapeSettings.MetresText(settings.lowestDepth)} below the city.", EditorStyles.wordWrappedMiniLabel);
+            }
             settings.speckSize = EditorGUILayout.IntSlider(new GUIContent("Fill specks under (px)", "Fills small holes in the city plane without blurring anything. Any patch of water, shore or hill smaller than this many heightmap pixels, with plane all the way round it, becomes plane. The preview shows what it filled in a brighter green. 0 is off. The preview is a smaller picture, so it shows the effect only roughly for limits under about 30."), settings.speckSize, 0, LargestSpeckSize);
             settings.smoothing = EditorGUILayout.Slider(new GUIContent("Smoothing", "Blurs the heightmap by this many pixels before mapping it. Clears specks of noise off the city plane. 0 is off."),settings.smoothing, 0f, 10f);
             settings.knee = EditorGUILayout.Slider(new GUIContent("Edge softness", "How gently terrain leaves the city plane, as a share of the heightmap's range. 0 gives a hard crease."), settings.knee, 0f, 0.25f);

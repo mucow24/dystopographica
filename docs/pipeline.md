@@ -92,6 +92,14 @@ suppresses the procedural mountains. The example landscape sets both.
 - Grid is **50 × 50 units** at 100% (dev, "Adding Custom Landscapes" video). Ground
   tiles in the template have mesh extents of about ±1 unit, so one unit is roughly one
   small building.
+- A unit is taken to be **200 m**, so the build area is 10, about 14.1 and 20 km wide
+  at 100, 200 and 400%. The game states no scale; this was measured in its files on
+  2026-11-29. The Hamster Megacity mod models real towers at 200 m to a unit (Burj
+  Khalifa is 4.116 units tall, Merdeka 118 3.394), and its shipping container is a
+  20-foot one at that scale. The game's own traffic car, 0.0228 × 0.0094 units, is
+  4.6 × 1.9 m. The stock towers are not to that scale: their painted window rows
+  are about 0.03 units apart, which is 100 to 150 m to a unit if a row is a storey.
+  The window shows the peak height and lowest depth in metres at 200.
 - Buildable surface must be at **world y = 0** ("the buildable space always has to be
   right at world 0"; docs: tiles cannot be placed where the landscape is "too far
   above or too far below" the grid plane). The tolerance is not published.

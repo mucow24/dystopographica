@@ -32,6 +32,20 @@ namespace Dystopographika
         /// <summary>The width of the game's build area at the 100% map size, in units.</summary>
         public const float BuildAreaSize = 50f;
 
+        /// <summary>
+        /// How many metres a unit is taken to be, which makes the 400% build area 20 km
+        /// wide. The game states no scale. The Hamster Megacity mod models real towers
+        /// at 200 m to a unit, and the game's own traffic cars are car-sized at it; the
+        /// painted windows of its towers suggest less, 100 to 150.
+        /// </summary>
+        public const float MetresPerUnit = 200f;
+
+        public static float Metres(float units) => units * MetresPerUnit;
+
+        /// <summary>A height in units as whole metres, written the same on every computer: "4,000 m".</summary>
+        public static string MetresText(float units) =>
+            Metres(units).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m";
+
         /// <summary>The map sizes the game offers, as percentages.</summary>
         public static readonly int[] MapSizes = { 100, 200, 400 };
 
