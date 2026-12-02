@@ -50,8 +50,26 @@ namespace Dystopographika.Tests
             return highest;
         }
 
-        /// <summary>Where something lands that falls through a hole in the sheet: on the floor under it.</summary>
+        /// <summary>Where something lands that falls through a hole in the sheet on a map with water: on the flat floor under it.</summary>
         const float OnTheFloor = -LandscapeBuilder.OffLimitsFloorDepth;
+
+        /// <summary>The lowest of the landscape's colliders at (x, z): what lies under the sheet.</summary>
+        static float LowestAt(GameObject landscape, float x, float z)
+        {
+            Physics.SyncTransforms();
+            float lowest = float.PositiveInfinity;
+            foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(x, 100f, z), Vector3.down, 200f))
+                if (hit.transform.IsChildOf(landscape.transform)) lowest = Mathf.Min(lowest, hit.point.y);
+            return lowest;
+        }
+
+        /// <summary>The height of the ground that is drawn at (x, z).</summary>
+        static float GroundAt(GameObject landscape, float x, float z)
+        {
+            var terrain = landscape.GetComponentInChildren<Terrain>();
+            Vector3 corner = terrain.transform.position, size = terrain.terrainData.size;
+            return corner.y + terrain.terrainData.GetInterpolatedHeight((x - corner.x) / size.x, (z - corner.z) / size.z);
+        }
 
         [TearDown]
         public void DeleteTheMod()
@@ -385,10 +403,12 @@ namespace Dystopographika.Tests
         // A hole alone does nothing. Seen in the game (2026-12-02): where a landscape
         // has no collider at all, buildings go up as if the sheet were there. What
         // stops them is a collider well under city level, so a floor lies under the
-        // holes. At less than half a unit down the game would mark the ground with
-        // red crosses; the floor is deeper than that.
+        // holes. The game marks ground it refuses with red crosses, at the height of
+        // the collider: on a flat floor they hung in the air over the valley (seen
+        // the same day). So on a dry map the floor is the ground's own shape, kept a
+        // little under the sheet where the sheet is solid.
         [Test]
-        public void Make_WithBuildingLimited_PutsAFloorWellBelowTheCity_UnderGroundThatIsTooLow()
+        public void Make_WithBuildingLimited_OnADryMap_PutsAFloorThatFollowsTheGround_UnderGroundThatIsTooLow()
         {
             LandscapeSettings settings = Settings();
             settings.waterPlane = false;
@@ -400,12 +420,19 @@ namespace Dystopographika.Tests
             GameObject landscape = UnityEngine.Object.Instantiate(Load<GameObject>(Plain));
             try
             {
-                Assert.AreEqual(OnTheFloor, LandsAt(landscape, -95f, 0f), "over the bottom of the valley");
-                Assert.AreEqual(OnTheFloor, LandsAt(landscape, -60f, 30f), "just deeper than the buildable depth");
+                Assert.AreEqual(-1.875f, LandsAt(landscape, -95f, 0f), 1e-3f, "near the bottom of the valley");
+                Assert.AreEqual(GroundAt(landscape, -95f, 0f), LandsAt(landscape, -95f, 0f), 1e-3f, "which is where the ground is drawn");
+                Assert.AreEqual(-1f, LandsAt(landscape, -60f, 30f), 1e-3f, "just deeper than the buildable depth");
+                Assert.AreEqual(GroundAt(landscape, -60f, 30f), LandsAt(landscape, -60f, 30f), 1e-3f);
                 Assert.AreEqual(0f, LandsAt(landscape, -52f, 30f), "just within it, on the slope");
                 Assert.AreEqual(0f, LandsAt(landscape, 0f, 30f), "on the city plane");
                 Assert.AreEqual(0f, LandsAt(landscape, 95f, -60f), "inside the hill");
-                Assert.Less(OnTheFloor, -0.5f, "too deep for the game's red crosses");
+
+                // Where the sheet is solid the floor keeps out of its way, hill or no hill.
+                float gap = LandscapeBuilder.OffLimitsFloorGap;
+                Assert.AreEqual(-gap, LowestAt(landscape, 0f, 30f), 1e-3f, "under the city plane");
+                Assert.AreEqual(-gap, LowestAt(landscape, 95f, -60f), 1e-3f, "under the hill");
+                Assert.Greater(gap, 0.01f);
 
                 Collider[] colliders = landscape.GetComponentsInChildren<Collider>(true);
                 Assert.AreEqual(2, colliders.Length, "the sheet and the floor are the only things in the way");
@@ -440,7 +467,7 @@ namespace Dystopographika.Tests
             GameObject landscape = UnityEngine.Object.Instantiate(Load<GameObject>(Plain));
             try
             {
-                Assert.AreEqual(OnTheFloor, LandsAt(landscape, -98f, 0f), "the bottom of the valley is off the sheet");
+                Assert.AreEqual(-1.95f, LandsAt(landscape, -98f, 0f), 1e-3f, "the bottom of the valley is off the sheet");
                 foreach (float x in new[] { -90f, -60f, -1f, 1f, 60f, 99f })
                     foreach (float z in new[] { -99f, -60f, -1f, 1f, 60f, 99f })
                         Assert.AreEqual(0f, LandsAt(landscape, x, z), $"at ({x}, {z})");
@@ -455,6 +482,10 @@ namespace Dystopographika.Tests
         // and the sea bed: buildings can stand on all of the land and none of the
         // water. The water cursor is at 0.1, so column 4 (0.125) is the first land and
         // the sheet starts there, at x = -75.
+        //
+        // Here the floor is flat, a unit down. A floor shaped like the sea bed would
+        // put the game's red crosses just under the water, all over it. A unit down
+        // they are under the bed, which is drawn, and out of sight.
         [Test]
         public void Make_WithBuildingLimited_OnAMapWithWater_KeepsBuildingsOffTheWater()
         {
@@ -474,18 +505,21 @@ namespace Dystopographika.Tests
                     Assert.AreEqual(0f, LandsAt(landscape, -72f, 0f), file + ": on the shore");
                     Assert.AreEqual(0f, LandsAt(landscape, 0f, 30f), file + ": on the city plane");
                     Assert.AreEqual(2, landscape.GetComponentsInChildren<Collider>(true).Length, file + ": the sheet and the floor are the only things in the way");
+                    Assert.IsInstanceOf<BoxCollider>(landscape.transform.Find("Off Limits Floor").GetComponent<Collider>(), file + ": a flat floor");
                 }
                 finally
                 {
                     UnityEngine.Object.DestroyImmediate(landscape);
                 }
             }
+            Assert.IsNull(Load<TerrainData>("Off Limits Ground.asset"), "a flat floor needs no terrain");
         }
 
-        // The sheet with holes is a second, flat terrain that only a collider uses. It
-        // is a file in the mod folder, and everything in the folder is bundled, so it
-        // is there only while it is used: not when building is not limited, and not
-        // when the depth takes in the whole map, which comes to the same thing.
+        // The sheet with holes is a second, flat terrain that only a collider uses, and
+        // a dry map's floor a third. Each is a file in the mod folder, and everything
+        // in the folder is bundled, so they are there only while they are used: not
+        // when building is not limited, and not when the depth takes in the whole map,
+        // which comes to the same thing.
         [Test]
         public void Make_KeepsTheSheetWithHoles_OnlyWhileSomeGroundIsOffLimits()
         {
@@ -498,10 +532,12 @@ namespace Dystopographika.Tests
             Assert.IsInstanceOf<TerrainCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>());
             Assert.AreNotSame(Load<TerrainData>("Terrain Data.asset"), Load<TerrainData>("Buildable Ground.asset"));
             Assert.IsNotNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"));
+            Assert.IsNotNull(Load<TerrainData>("Off Limits Ground.asset"));
 
             settings.buildableDepth = 2f;
             LandscapeBuilder.Make(settings, Ramp());
             Assert.IsNull(Load<TerrainData>("Buildable Ground.asset"), "as deep as the map goes");
+            Assert.IsNull(Load<TerrainData>("Off Limits Ground.asset"));
             Assert.IsInstanceOf<BoxCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>(), "the one flat sheet again");
             Assert.IsNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"), "and no floor under it");
 
@@ -512,6 +548,7 @@ namespace Dystopographika.Tests
             Assert.IsNull(Load<TerrainData>("Buildable Ground.asset"), "the limit switched off");
             Assert.IsInstanceOf<BoxCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>());
             Assert.IsNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"));
+            Assert.IsNull(Load<TerrainData>("Off Limits Ground.asset"));
         }
 
         // The first try at mirrored buildings was a reflection probe. In the game it
