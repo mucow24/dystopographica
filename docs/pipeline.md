@@ -708,9 +708,9 @@ Assets/<ModName>/
    city. With a depth of nothing the floor cannot be at city level, where a
    building would stand on it, so it comes no nearer than 0.05 units (10 m). A
    floor with the shape of the ground was tried for an hour in between and
-   dropped: the crosses are wanted on one level. Not yet seen in the game: the
-   floor at the buildable depth, what the game draws over a hole inside the build
-   area, and any map with water with the limit on. There the floor is above the
+   dropped: the crosses are wanted on one level. Seen in the game on a dry map
+   with a depth of one unit (2026-12-02): it looks right. Not seen: a depth near
+   nothing, and any map with water with the limit on. There the floor is above the
    sea bed for a depth under 0.26, and the crosses will lie between the bed and
    the water.
 
@@ -1065,7 +1065,7 @@ unconfirmed), **unknown** (needs §6).
 | 13 | Default grid mesh / mountains flags | Fallback plane, procedural mountains | example disables both; always disabled, and no longer window fields | known | — |
 | 14 | Kind of water | Normal (flat, Unity's Lit shader) or custom (rippling and mirroring, our shader) | custom by default; "Also make a version with normal water" adds the normal one as a second landscape | the custom water and its mirror image are seen in the game | look at it under each weather preset |
 | 14a | Where buildings may stand | One flat sheet at city level under the whole map, not the ground itself | by default, the Night City layout (§3.7, §4.3); the ground-deciding layout and its "Build anywhere" switch are removed | seen in the game: large buildings go anywhere, and so do the small fill-in ones | — |
-| 14c | Buildable depth margin | With "Limit buildable area to terrain" on, how far below the city plane ground may lie and still be built on; the sheet has holes over the rest, and a floor at this depth under them, which is where the game draws its red crosses | off by default; 0.2 units when switched on, which on a map with water is all of the land and none of the water (§4.2) | tested in the editor; in the game (2026-12-02), holes with nothing under them changed nothing, and a floor a unit down kept buildings off but put the red crosses too low; the floor at this depth is not yet seen there | a dry map with a valley: small buildings stay off the holes and fill the rest; look at what the game draws over a hole |
+| 14c | Buildable depth margin | With "Limit buildable area to terrain" on, how far below the city plane ground may lie and still be built on; the sheet has holes over the rest, and a floor at this depth under them, which is where the game draws its red crosses | off by default; 0.2 units when switched on, which on a map with water is all of the land and none of the water (§4.2) | tested in the editor; in the game (2026-12-02), holes with nothing under them changed nothing, and a floor a unit down kept buildings off but put the red crosses too low; the floor at this depth looked right on a dry map with a depth of one unit; a map with water with the limit on is not seen | a dry map with a valley: small buildings stay off the holes and fill the rest; look at what the game draws over a hole |
 | 14b | Drawn levels on a map with water | How far buildings are sunk into the land and into the water, and how deep the sea bed is | land 0.18, water 0.118 and sea bed −0.08 above the level buildings stand on, Night City's measured levels | land and water seen in the game; the shallow sea bed only in the editor | look at the water from above: no canyon, and a sharp coast |
 | 15 | Thumbnails | Landscape picker, mod card | 1024 × 512 PNG, readable; 800 × 450 works | known | — |
 | 16 | Ids and names | Save identity, folder name, shader bundle name | manifest Id = GUID, landscape id kebab-case, Name = folder name | known | — |
@@ -1114,12 +1114,12 @@ It is also the end-to-end smoke test for the package.
   "Limit buildable area to terrain" (§4.2) keeps them off the water altogether, at
   the price of no building reaching over a shore. A sheet that covers the land and
   only a strip of water along the shore would sit between the two; it is not built.
-- **The floor at the buildable depth is unseen in the game.** A floor a unit down
-  was seen to keep buildings off, with the game's red crosses on it (§4.3). At
-  the buildable depth it is nearer the city: 0.2 units by default, and as little
-  as 0.05. A sheet 0.007 down took no small buildings, so that should hold, but
-  it is not seen. On a map with water the crosses will lie under the water and
-  over the sea bed, and how that looks is not seen either. The second terrain is cheap to ship: on a 2049
+- **The limit is seen in the game on one dry map only.** With a depth of one unit
+  the floor kept buildings off and the game's red crosses lay on it, a unit down
+  (§4.3). A smaller depth brings the floor nearer the city: 0.2 units by default,
+  and as little as 0.05. A sheet 0.007 down took no small buildings, so that
+  should hold, but it is not seen. On a map with water the crosses will lie under
+  the water and over the sea bed, and how that looks is not seen either. The second terrain is cheap to ship: on a 2049
   map it added 68 KB to a 7 MB bundle, flat ground compressing to nearly nothing
   (measured 2026-12-02). What its collider costs the game in memory, more on a
   4097 map, is not measured.
