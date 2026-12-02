@@ -197,6 +197,36 @@ namespace Dystopographika.Tests
             Assert.IsFalse(pipeline.supportsCameraOpaqueTexture, "put back");
         }
 
+        // The switch alone is never saved: Unity writes only what is marked as changed.
+        // But URP marks its settings as changed whenever a mod is compiled, and the
+        // next save then writes all of them, the switch included. Making a landscape
+        // saves, and so does closing the editor. That is how a ModKit's file came to
+        // say yes, after which the scene could no longer tell that it was not meant to.
+        [Test]
+        public void TheSwitch_StaysOutOfTheModKitsFile_WhenEverythingIsSavedWithTheSceneOpen()
+        {
+            UniversalRenderPipelineAsset pipeline = UniversalRenderPipeline.asset;
+            string InTheFile() => File.ReadLines(AssetDatabase.GetAssetPath(pipeline)).First(line => line.Contains("m_RequireOpaqueTexture")).Trim();
+            MakeACoast();
+            WaterTestScene.Open(ModName);
+            try
+            {
+                EditorUtility.SetDirty(pipeline);
+                AssetDatabase.SaveAssets();
+
+                Assert.AreEqual("m_RequireOpaqueTexture: 0", InTheFile());
+                Assert.IsTrue(pipeline.supportsCameraOpaqueTexture, "and the Scene view still mirrors");
+            }
+            finally
+            {
+                // Whatever happened, the file ends as the ModKit's: with the scene left, the setting is off again.
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                EditorUtility.SetDirty(pipeline);
+                AssetDatabase.SaveAssets();
+            }
+            Assert.AreEqual("m_RequireOpaqueTexture: 0", InTheFile(), "and after a save with the scene left");
+        }
+
         [Test]
         public void TheSceneView_ShowsTheTowersMirroredInTheWater()
         {

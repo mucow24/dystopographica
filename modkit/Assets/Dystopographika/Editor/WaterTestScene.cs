@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -142,6 +143,22 @@ namespace Dystopographika
         // do not, so the water would mirror nothing there. The setting is switched on
         // in memory, never saved, and switched off again when the scene is left.
         const string SwitchedOn = "Dystopographika.WaterTestScene.SwitchedOnTheOpaqueTexture";
+
+        // What keeps it from being saved: while the setting is on, Unity is told to
+        // leave the settings' file out of whatever it saves. The switch does not mark the
+        // settings as changed, so alone it would not be written. But URP marks them
+        // as changed whenever a mod is compiled, and the next save, which making a
+        // landscape and closing the editor both do, would then write the switch too.
+        // Once the scene is left the file is saved as usual.
+        class KeepTheSwitchOutOfTheFile : UnityEditor.AssetModificationProcessor
+        {
+            static string[] OnWillSaveAssets(string[] paths)
+            {
+                if (!SessionState.GetBool(SwitchedOn, false)) return paths;
+                string settings = AssetDatabase.GetAssetPath(UniversalRenderPipeline.asset);
+                return paths.Where(path => path != settings).ToArray();
+            }
+        }
 
         static void KeepAPictureOfTheScene()
         {
