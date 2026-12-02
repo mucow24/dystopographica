@@ -17,7 +17,7 @@ namespace Dystopographika.Tests
 
         // Land in the northern half and sea in the southern, 50 units across: one
         // straight coast along the middle, facing south.
-        static void MakeACoast(bool water = true)
+        static void MakeACoast(bool water = true, bool limitBuilding = false)
         {
             const int size = 65;
             var values = new float[size * size];
@@ -29,6 +29,7 @@ namespace Dystopographika.Tests
                 modName = ModName, author = "Tester", landscapeName = "Test Coast", waterPlane = water,
                 water = 0.1f, planeStart = 0.4f, planeEnd = 0.6f,
                 mapSize = 100, buildAreaShare = 1f, peakHeight = 10f, smoothing = 0f, knee = 0f,
+                limitBuilding = limitBuilding,
             }, new Heightmap(size, size, values));
         }
 
@@ -165,6 +166,28 @@ namespace Dystopographika.Tests
                 float picturesUp = tower.GetComponent<MeshRenderer>().sharedMaterial.GetTextureScale("_BaseMap").y;
                 Assert.AreEqual(0.03f, tower.localScale.y / (picturesUp * 16), 1e-4f, "a storey");
             }
+        }
+
+        // A few small buildings stand over the water, as the game's own will wherever
+        // the landscape lets them. With building kept off the water, the game has
+        // nothing there to stand them on, and the scene leaves them out.
+        [Test]
+        public void TheSmallBuildingsOverTheWater_StandOnlyWhereTheLandscapeLetsThem()
+        {
+            int OverTheWater(Vector3 towers) =>
+                Object.FindObjectsOfType<MeshRenderer>().Count(r => r.name == "Tower" && r.transform.position.z < towers.z);
+            int OnTheLand(Vector3 towers) =>
+                Object.FindObjectsOfType<MeshRenderer>().Count(r => r.name == "Tower" && r.transform.position.z > towers.z);
+
+            MakeACoast();
+            Vector3 anywhere = WaterTestScene.Open(ModName);
+            Assert.AreEqual(4, OverTheWater(anywhere));
+            Assert.AreEqual(5, OnTheLand(anywhere));
+
+            MakeACoast(limitBuilding: true);
+            Vector3 offTheWater = WaterTestScene.Open(ModName);
+            Assert.AreEqual(0, OverTheWater(offTheWater));
+            Assert.AreEqual(5, OnTheLand(offTheWater), "the towers on the land stand as before");
         }
 
         [Test]

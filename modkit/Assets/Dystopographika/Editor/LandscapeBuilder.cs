@@ -75,6 +75,15 @@ namespace Dystopographika
             TerrainData terrainData = WriteTerrainData(folder + "/Terrain Data.asset", shape, settings.WorldSize, FindOrCreateTerrainLayer(folder));
             Material terrainMaterial = WriteTerrainMaterial(folder + "/Terrain.mat");
 
+            // Where buildings may stand, when that is not the whole map. Otherwise the
+            // file goes: everything in the folder is bundled.
+            string buildablePath = folder + "/Buildable Ground.asset";
+            float buildableFrom = settings.BuildableFrom;
+            TerrainData buildable = buildableFrom > 0f
+                ? WriteBuildableGround(buildablePath, BuildableGround.Cells(terrainMap, buildableFrom), settings.WorldSize)
+                : null;
+            if (buildable == null && File.Exists(buildablePath)) AssetDatabase.DeleteAsset(buildablePath);
+
             // One terrain, and a landscape for each kind of water asked for on it.
             var prefabs = new Dictionary<WaterKind, GameObject>();
             foreach (WaterKind kind in new[] { WaterKind.Normal, WaterKind.Custom })
@@ -90,7 +99,7 @@ namespace Dystopographika
                 Material water = !settings.waterPlane ? null
                     : kind == WaterKind.Custom ? WriteCustomWater(folder)
                     : FindOrCreateMaterial(folder + "/Water.mat", WaterColour, 0.07f);
-                prefabs[kind] = WritePrefab(path, settings, shape, terrainData, terrainMaterial, water);
+                prefabs[kind] = WritePrefab(path, settings, shape, terrainData, terrainMaterial, water, buildable);
             }
             foreach (string leftover in FilesOfTheOldScheme)
                 if (File.Exists(folder + "/" + leftover)) AssetDatabase.DeleteAsset(folder + "/" + leftover);
@@ -150,6 +159,36 @@ namespace Dystopographika
             data.SetAlphamaps(0, 0, everywhere);
 
             // Saved at once. A change that waits in memory can be lost if Unity reloads the file first.
+            if (isNew)
+            {
+                AssetDatabase.CreateAsset(data, path);
+            }
+            else
+            {
+                EditorUtility.SetDirty(data);
+                AssetDatabase.SaveAssetIfDirty(data);
+            }
+            return data;
+        }
+
+        /// <summary>
+        /// The sheet buildings stand on, with holes where they may not: a second terrain,
+        /// flat, as wide as the map, with a hole for every cell that is off limits. Only
+        /// a collider uses it, so nothing of it is drawn. Holes are part of Unity's
+        /// terrain, and a ray dropped on a terrain collider goes through them.
+        /// </summary>
+        static TerrainData WriteBuildableGround(string path, bool[,] cells, float worldSize)
+        {
+            var data = AssetDatabase.LoadAssetAtPath<TerrainData>(path);
+            bool isNew = data == null;
+            if (isNew) data = new TerrainData();
+
+            // Resolution goes first: setting it resets the size. Every height stays at
+            // zero, which the collider's place in the prefab puts at y = 0.
+            data.heightmapResolution = cells.GetLength(0) + 1;
+            data.size = new Vector3(worldSize, 1f, worldSize);
+            data.SetHoles(0, 0, cells);
+
             if (isNew)
             {
                 AssetDatabase.CreateAsset(data, path);
@@ -288,9 +327,10 @@ namespace Dystopographika
         /// level. In the example the terrain and the water carry colliders of their
         /// own, so the ground decides, and a large building cannot overlap a shore.
         /// Here, as in the Night City mod, they carry none and one flat sheet at city
-        /// level takes their place: buildings can stand anywhere.
+        /// level takes their place: buildings can stand anywhere. Or, given
+        /// `buildable`, anywhere that sheet has no hole (see WriteBuildableGround).
         /// </summary>
-        static GameObject WritePrefab(string path, LandscapeSettings settings, TerrainShape shape, TerrainData terrainData, Material terrainMaterial, Material waterMaterial)
+        static GameObject WritePrefab(string path, LandscapeSettings settings, TerrainShape shape, TerrainData terrainData, Material terrainMaterial, Material waterMaterial, TerrainData buildable)
         {
             var root = new GameObject("Landscape");
             try
@@ -327,10 +367,20 @@ namespace Dystopographika
                 // first, and a ray dropped on it lands a hair under zero on the northern
                 // half of the map (-5e-17). The game kept its small fill-in buildings off
                 // that half.
-                var sheet = new GameObject("Buildable Plane").AddComponent<BoxCollider>();
+                var sheet = new GameObject("Buildable Plane");
                 sheet.transform.SetParent(root.transform, false);
-                sheet.center = new Vector3(0f, -0.5f, 0f);
-                sheet.size = new Vector3(settings.WorldSize, 1f, settings.WorldSize);
+                if (buildable == null)
+                {
+                    var box = sheet.AddComponent<BoxCollider>();
+                    box.center = new Vector3(0f, -0.5f, 0f);
+                    box.size = new Vector3(settings.WorldSize, 1f, settings.WorldSize);
+                }
+                else
+                {
+                    // A terrain starts at its south-west corner.
+                    sheet.transform.localPosition = new Vector3(-settings.WorldSize / 2, 0f, -settings.WorldSize / 2);
+                    sheet.AddComponent<TerrainCollider>().terrainData = buildable;
+                }
                 return PrefabUtility.SaveAsPrefabAsset(root, path);
             }
             finally

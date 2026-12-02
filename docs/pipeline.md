@@ -5,7 +5,9 @@ exists and its tests pass, including a real mod compile. In the game, Miami and
 New York heightmaps show land and water and play at 400%. The custom water (§4.3)
 draws in the game and mirrors what stands around it there. Buildings can stand
 anywhere on the map, small ones included (§3.7), and the land and the water are
-drawn at Night City's levels (§4.3).
+drawn at Night City's levels (§4.3). Since 2026-12-02 buildings can be kept off
+ground that lies far below the city (§4.2); that is tested in the editor and not
+yet seen in the game.
 Scope: the second half of the tool, turning an existing greyscale heightmap into an
 installable Dystopika mod. The heightmap generator is out of scope here and talks to
 this half through a file.
@@ -62,7 +64,7 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
 | Vertical scale | Two numbers, one per side of the plane: the in-game height of the highest point and the in-game depth of the lowest. With water the second gives way to a fixed sea bed | Terrain above the playfield often needs different scaling from terrain below it; typing where the extremes should land is more direct than a units-per-value factor |
 | Water height | Fixed: 0.062 under the drawn land, Night City's levels (§4.3). The water cursor only picks the shoreline | In real coastal data the sea is barely lower than the land, so a height read off the curve put the water level with the city. A depth field came next. It went on 2026-11-24, once buildings could stand anywhere: the level then has to suit a building standing in the water |
 | Landscapes per mod | One map at one size, chosen in the window (100%, 200% or 400%; default 400%). A map with water is one landscape, with the custom water; ticking "Also make a version with normal water" adds a second on the same terrain, "(normal water)". Re-run overwrites in place | The game does not scale a landscape for a larger map size. A landscape per size was tried on 2026-11-23 and dropped the same day: three sizes times two waters was too much to choose from, and one 400% map already works at every size, on its middle, as the Workshop maps do. The smaller sizes stay available for maps that should fill a small build area exactly. Until 2026-11-24 every map with water got both waters; the custom one is good enough now to be the default |
-| Where buildings may stand | Anywhere, always: one flat collider under the whole map, with the land and the water drawn at Night City's levels, just above it | Chosen on 2026-11-24 over the ground deciding (large buildings cannot overlap a shore) and over a strip along the shore (not built). The game's small fill-in buildings spill onto the water; the Density Brush clears them, and at these levels the ones left stand in the water, which can look good. The ground-deciding layout stayed for a day as the off position of a "Build anywhere" switch and was then removed, with the water depth field only it used |
+| Where buildings may stand | Anywhere, by default: one flat collider under the whole map, with the land and the water drawn at Night City's levels, just above it. On request ("Keep buildings off low ground"), only on ground no deeper below the city than a set depth: the same flat sheet with holes in it (§4.2, §4.3) | Chosen on 2026-11-24 over the ground deciding (large buildings cannot overlap a shore) and over a strip along the shore (not built). The game's small fill-in buildings spill onto the water; the Density Brush clears them, and at these levels the ones left stand in the water, which can look good. The ground-deciding layout stayed for a day as the off position of a "Build anywhere" switch and was then removed, with the water depth field only it used. The limit came on 2026-12-02, for dry maps whose city stands above a valley: there the small buildings hang in the air, with no water to hide in |
 | Terrain representation | Unity Terrain (not mesh) for v1 | Documented path, example uses it, compact int16 heights, free LOD and collider |
 | Rejected: Python orchestration driving batch Unity | Dropped | Unnecessary once the tool is inside the editor |
 | Rejected: patching a pre-built bundle without Unity | Dropped | Relies on undeclared properties of the ModKit's output and re-serialising bundles ourselves |
@@ -331,6 +333,7 @@ Updating is importing the newer package over the old one.
 │   [x] Smooth shores                                                  │
 │   Map size [400% ▾]   Build area (% of map) [100]                    │
 │   Peak height [20]   Lowest depth [2] (on a dry map only)            │
+│   [ ] Keep buildings off low ground   Buildable depth [0.2]          │
 │   Fill specks under (px) [0]   Smoothing [1]   Edge softness [0.01]  │
 │ Mod                                                                  │
 │   Mod name [ ]   Author [ ]   Version [1]   Minor version [0]        │
@@ -533,6 +536,31 @@ first asked for `S` directly, with a default of 400, which made the map eight bu
 areas wide without anyone choosing it. The map is centred on the origin, and there
 is no vertical offset control; the band defines the plane.
 
+**Keeping buildings off low ground.** By default a building may stand anywhere on
+the map (§4.3), and the game's own small buildings do: over a valley below the city
+they hang in the air. With "Keep buildings off low ground" ticked, buildings may
+stand only on the city plane, on everything above it, and on ground no deeper below
+the plane than "Buildable depth", in units. It is a depth and not a distance from
+the city because of slopes: a gentle one leaves a wide margin to build out over, and
+a cliff none. The margin matters, because the game refuses a large building whose
+footprint reaches past the edge of where it may stand.
+
+The curve never falls as values rise, so the depth is one value of the heightmap
+(`HeightCurve.LowestValueWithin`), and ground is buildable from that value up. The
+preview tints everything below it red, as the depth is typed, and the note under
+the field gives the share of the build area that is left. A depth as deep as the
+map's lowest ground is the whole map again.
+
+On a map with water the ground does not go down evenly. The land lies within 0.062
+units (12 m) of the plane and the sea bed 0.26 (52 m) under it, with nothing in
+between (§4.3). So a depth under 0.062 cuts into the shore, any depth from there
+to 0.26 means all of the land and none of the water, and more is the whole map. The
+depth the field starts at, 0.2, is in the middle range. There is no margin out over
+the water: the sheet ends at the shoreline. A buildable strip of water along the
+shore would need the sheet grown outwards by a distance, which is not built. And
+nothing floats on a map with water in the first place: everything drawn there lies
+above the level buildings stand on.
+
 **Remembered settings.** Unity keeps a window's fields only while the window stays
 open, so the window also writes its settings to `UserSettings/Dystopographika.json`
 in the project and reads them back when it opens.
@@ -571,6 +599,7 @@ Assets/<ModName>/
   Landscape Definition.asset, Landscape.prefab
                                 # a dry map; or the same map with normal water, if asked for
   Terrain Data.asset            # one terrain, shared by both prefabs
+  Buildable Ground.asset        # only with buildings kept off low ground: the sheet they stand on
   Terrain.mat                   # Unity's terrain shader, instancing on
   Terrain Layer.terrainlayer, Terrain Layer.png
                                 # the terrain's look: one layer with a black picture
@@ -637,6 +666,25 @@ Assets/<ModName>/
    game fills in by itself follow the same rule as the large ones, so they spill
    off the land and stand over the water (§3.7). The game's Density Brush clears
    them. Tests drop a ray on water, plane and hill.
+
+   With buildings kept off low ground (§4.2) the sheet has holes. It is then a
+   second terrain, `Buildable Ground.asset`: flat, as wide as the map, with the
+   resolution of the drawn one, and with one of Unity's terrain holes for every
+   cell that is off limits. The `Buildable Plane` child carries a `TerrainCollider`
+   on it in place of the box, and no `Terrain`, so nothing of it is drawn. A cell is
+   the square between four samples, and it is solid only if all four are at or
+   above the lowest buildable value, so the sheet never reaches over ground that is
+   too low. The values are the ones the terrain is made from, smoothed and with
+   specks filled; the two samples of slope the shore adds are not counted. A terrain
+   was chosen over a mesh because a mesh at zero is what kept the small buildings
+   off half the map, and over a patchwork of boxes because it is a few lines: tests
+   drop rays all over it and they land at zero exactly, and through the holes at
+   nothing. A game map from before the sheet, which stood buildings on a terrain
+   collider at zero, filled everywhere. When nothing is off limits the box is used
+   as before and the file is deleted, since everything in the folder is bundled.
+   Not yet seen in the game: that the small buildings keep off the holes and still
+   fill the rest, what the game draws over a hole inside the build area, and that
+   a large building is refused at the sheet's edge.
 
    The levels are Night City's (§3.7). The game stands every
    building on the sheet, at y = 0. Drawn exactly there, with the water below, the
@@ -919,6 +967,7 @@ Assets/Dystopographika/
     HeightCurve.cs          # §4.2: band, two sides, knee
     Shore.cs                # §4.2: the sloped shore that keeps coasts off the sample grid
     TerrainHeights.cs       # §4.3 step 2: quantisation and the exact plane
+    BuildableGround.cs      # §4.2: which cells buildings may stand on, when not all
     Preview.cs              # preview colours, plane coverage, thumbnail crop
     LandscapeSettings.cs    # the window's fields, cursor rules, problems, preset
     LandscapeBuilder.cs     # §4.3: TerrainData, materials, prefab, thumbnail
@@ -987,7 +1036,8 @@ unconfirmed), **unknown** (needs §6).
 | 12 | Terrain material | The black look | example: `Black` URP/Lit; ours: URP Terrain/Lit with one black layer, drawn instanced (§4.3); snow uses a stencil only on the game's PBR shader, so terrain gets no snow | known | check weather presets |
 | 13 | Default grid mesh / mountains flags | Fallback plane, procedural mountains | example disables both; always disabled, and no longer window fields | known | — |
 | 14 | Kind of water | Normal (flat, Unity's Lit shader) or custom (rippling and mirroring, our shader) | custom by default; "Also make a version with normal water" adds the normal one as a second landscape | the custom water and its mirror image are seen in the game | look at it under each weather preset |
-| 14a | Where buildings may stand | One flat sheet at city level under the whole map, not the ground itself | always, the Night City layout (§3.7, §4.3); the ground-deciding layout and its "Build anywhere" switch are removed | seen in the game: large buildings go anywhere, and so do the small fill-in ones | — |
+| 14a | Where buildings may stand | One flat sheet at city level under the whole map, not the ground itself | by default, the Night City layout (§3.7, §4.3); the ground-deciding layout and its "Build anywhere" switch are removed | seen in the game: large buildings go anywhere, and so do the small fill-in ones | — |
+| 14c | Buildable depth | With "Keep buildings off low ground" on, how far below the city plane ground may lie and still be built on; the sheet has holes over the rest | off by default; 0.2 units when switched on, which on a map with water is all of the land and none of the water (§4.2) | tested in the editor; not seen in the game | a dry map with a valley: small buildings stay off the holes and fill the rest; look at what the game draws over a hole |
 | 14b | Drawn levels on a map with water | How far buildings are sunk into the land and into the water, and how deep the sea bed is | land 0.18, water 0.118 and sea bed −0.08 above the level buildings stand on, Night City's measured levels | land and water seen in the game; the shallow sea bed only in the editor | look at the water from above: no canyon, and a sharp coast |
 | 15 | Thumbnails | Landscape picker, mod card | 1024 × 512 PNG, readable; 800 × 450 works | known | — |
 | 16 | Ids and names | Save identity, folder name, shader bundle name | manifest Id = GUID, landscape id kebab-case, Name = folder name | known | — |
@@ -996,7 +1046,7 @@ unconfirmed), **unknown** (needs §6).
 | 19 | Fog / edge | Hiding the terrain edge | unknown fog distance; community uses 400–550 u | unknown | look at the horizon at 400% |
 
 Knobs 2, 4, 5 and 19 are game behaviour to observe once and then hard-code. Knobs
-13, 14a, 14b and 17 are fixed in the code. The rest are window fields with the
+13, 14b and 17 are fixed in the code, and 14a but for the limit of 14c. The rest are window fields with the
 defaults above.
 
 ---
@@ -1032,9 +1082,17 @@ It is also the end-to-end smoke test for the package.
   for the small ones it fills in itself, so a map cannot let the first stand over
   the water and keep the second off it (§3.7). Small buildings spill onto the
   water until the player brushes them away. The layout that kept them off, the
-  ground deciding, could not let a large building overlap a shore, and is gone. A
-  sheet that covers the land and only a strip of water along the shore would sit
-  between the two; it is not built.
+  ground deciding, could not let a large building overlap a shore, and is gone.
+  "Keep buildings off low ground" (§4.2) keeps them off the water altogether, at
+  the price of no building reaching over a shore. A sheet that covers the land and
+  only a strip of water along the shore would sit between the two; it is not built.
+- **The sheet with holes is unseen in the game.** It rests on Unity's terrain holes
+  and on the game treating a hole like the ground beyond a landscape's edge. If the
+  game does not, the same cells can be covered with box colliders, the kind of
+  collider the whole-map sheet is. The second terrain is cheap to ship: on a 2049
+  map it added 68 KB to a 7 MB bundle, flat ground compressing to nearly nothing
+  (measured 2026-12-02). What its collider costs the game in memory, more on a
+  4097 map, is not measured.
 - **Sunk buildings on bare terrain.** On a map with water, every building
   stands 0.18 below the drawn land. Night City covers that join with concrete and
   roads. Ours has black terrain, and whatever the game draws at ground level under

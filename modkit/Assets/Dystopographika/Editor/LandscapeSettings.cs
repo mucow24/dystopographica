@@ -79,6 +79,13 @@ namespace Dystopographika
         // steps, which keeps features one sample wide. See Shore.
         public bool smoothShore = true;
 
+        // Off: buildings may stand anywhere on the map. On: only on the city plane, on
+        // everything above it, and on ground no more than the buildable depth below
+        // it, in units. That keeps the game's own small buildings from standing in
+        // the air over a valley. See BuildableGround.
+        public bool limitBuilding;
+        public float buildableDepth = 0.2f;
+
         // A map with water is one landscape, with our own rippling, mirroring water.
         // On: the mod also holds the same map with flat, still water, and the player picks.
         public bool normalWater;
@@ -217,6 +224,13 @@ namespace Dystopographika
 
         public HeightCurve Curve() =>
             new HeightCurve(planeStart, planeEnd, peakHeight, BedDrop, knee, water, waterPlane ? WaterDrop : 0f);
+
+        /// <summary>
+        /// The heightmap value from which buildings may stand: ground at or above it is
+        /// within the buildable depth of the city plane. Zero when they may stand
+        /// anywhere, which is also what a depth as deep as the map comes to.
+        /// </summary>
+        public float BuildableFrom => limitBuilding ? Curve().LowestValueWithin(buildableDepth) : 0f;
 
         /// <summary>
         /// Moves one cursor towards `value`. Cursors never cross. The plane start is the
