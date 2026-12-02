@@ -68,6 +68,19 @@ namespace Dystopographika
         }
 
         /// <summary>
+        /// The lowest value whose ground lies no more than `depth` below the city plane.
+        /// The curve never falls as values rise, so everything from that value up is
+        /// within the depth. Zero when the whole map is.
+        /// </summary>
+        public float LowestValueWithin(float depth)
+        {
+            if (depth >= lowestDepth) return 0f;
+            // Between the water's level and the bed there is no ground: all the land, then.
+            if (HasWater && depth >= waterDepth) return water;
+            return planeStart - below.Distance(depth);
+        }
+
+        /// <summary>
         /// The terrain on one side of the band. It leaves the band with no slope, curves
         /// through the knee, then runs straight to `height` at `length` from the band.
         /// </summary>
@@ -83,6 +96,14 @@ namespace Dystopographika
 
             public float Height(float distance) =>
                 distance < knee ? slope * distance * distance / (2 * knee) : slope * (distance - knee / 2);
+
+            /// <summary>How far from the band the terrain reaches `height`: Height, the other way round.</summary>
+            public float Distance(float height)
+            {
+                // A side with no room or no height never leaves the band.
+                if (slope <= 0f) return 0f;
+                return height < slope * knee / 2 ? Mathf.Sqrt(2 * knee * height / slope) : height / slope + knee / 2;
+            }
         }
     }
 }

@@ -298,14 +298,13 @@ namespace Dystopographika
         /// Stands a row of dark towers with lit windows where the game would stand them,
         /// at y = 0, on the landscape's largest coast, facing south over the water.
         /// Returns that place. Stand-ins for the player's buildings, and the sizes of
-        /// the game's own. When the landscape lets buildings stand anywhere, a few
-        /// small ones are stood over the water as well, as the game's own small
-        /// buildings will be.
+        /// the game's own. A few small ones are stood over the water as well, as the
+        /// game's own small buildings will be, each only if the landscape lets a
+        /// building stand there.
         /// </summary>
         public static Vector3 StandTowers(GameObject landscape)
         {
             Vector3 shore = Coast(landscape);
-            bool anywhere = landscape.transform.Find("Buildable Plane") != null;
 
             // Windows: a small picture of lit and unlit squares, glowing, 8 windows across
             // and 16 storeys up, repeated over each tower. It has no smaller copies of
@@ -323,9 +322,25 @@ namespace Dystopographika
 
             for (int i = 0; i < TowerHeights.Length; i++)
                 Tower(wall, new Vector3(shore.x + (i - 2) * 1.2f, 0f, shore.z + 0.6f + (i % 2) * 0.9f), TowerWidth, TowerHeights[i]);
-            for (int i = 0; anywhere && i < 4; i++)
-                Tower(wall, new Vector3(shore.x + (i - 1.5f) * 1.3f, 0f, shore.z - 2.5f - (i % 2) * 1.2f), 0.7f, 0.5f + 0.2f * (i % 3));
+            for (int i = 0; i < 4; i++)
+            {
+                var foot = new Vector3(shore.x + (i - 1.5f) * 1.3f, 0f, shore.z - 2.5f - (i % 2) * 1.2f);
+                if (CanStand(landscape, foot)) Tower(wall, foot, 0.7f, 0.5f + 0.2f * (i % 3));
+            }
             return shore;
+        }
+
+        /// <summary>
+        /// Whether the game would stand a building at a place: whether something of the
+        /// landscape's is in the way of a ray dropped there, at city level. The flat
+        /// sheet is, wherever it has no hole (see BuildableGround).
+        /// </summary>
+        static bool CanStand(GameObject landscape, Vector3 foot)
+        {
+            Physics.SyncTransforms();
+            foreach (RaycastHit hit in Physics.RaycastAll(foot + Vector3.up * 100f, Vector3.down, 200f))
+                if (hit.transform.IsChildOf(landscape.transform) && Mathf.Abs(hit.point.y) < 0.01f) return true;
+            return false;
         }
 
         static void Tower(Material wall, Vector3 foot, float width, float height)

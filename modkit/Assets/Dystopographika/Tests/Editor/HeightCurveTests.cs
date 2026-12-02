@@ -158,6 +158,53 @@ namespace Dystopographika.Tests
             Assert.LessOrEqual(curve.Evaluate(0.586f), -0.7f);
         }
 
+        // Where buildings may stand can be kept to ground near city level (see
+        // BuildableGround). The curve only ever climbs, so "no more than this far below
+        // the city" is the same as "at or above this value of the heightmap".
+        [Test]
+        public void LowestValueWithin_OnADrySlope_IsWhereTheGroundIsThatDeep()
+        {
+            Assert.AreEqual(0.2f, Curve(0f).LowestValueWithin(1f), 1e-5f, "halfway down to the lowest depth");
+            Assert.AreEqual(0.4f, Curve(0f).LowestValueWithin(0f), 1e-5f, "no depth at all: the plane and up");
+        }
+
+        [TestCase(0.05f)]
+        [TestCase(0.3f)]
+        public void LowestValueWithin_WithAKnee_StillFindsTheGroundThatDeep(float knee)
+        {
+            HeightCurve curve = Curve(knee);
+
+            foreach (float depth in new[] { 0.001f, 0.01f, 0.5f, 1.5f })
+                Assert.AreEqual(-depth, curve.Evaluate(curve.LowestValueWithin(depth)), 1e-4f, $"{depth} down");
+        }
+
+        [Test]
+        public void LowestValueWithin_ADepthPastTheLowestGround_IsTheWholeMap()
+        {
+            Assert.AreEqual(0f, Curve(0f).LowestValueWithin(Depth));
+            Assert.AreEqual(0f, Curve(0.1f).LowestValueWithin(50f));
+        }
+
+        // With water the ground does not go down evenly: the shore drops to the water's
+        // level, and everything under water lies on the flat bed. Between those two
+        // depths there is no ground at all.
+        [Test]
+        public void LowestValueWithin_WithWater_IsOnTheShore_OrAllTheLand_OrEverything()
+        {
+            HeightCurve curve = Wet(0f);
+
+            Assert.AreEqual(0.3f, curve.LowestValueWithin(WaterDepth / 2), 1e-5f, "halfway down the shore");
+            Assert.AreEqual(0.2f, curve.LowestValueWithin(WaterDepth), "down to the water: all the land");
+            Assert.AreEqual(0.2f, curve.LowestValueWithin(1.9f), "deeper, but not as deep as the bed: still all the land and none of the water");
+            Assert.AreEqual(0f, curve.LowestValueWithin(Depth), "down to the bed: everything");
+        }
+
+        [Test]
+        public void LowestValueWithin_WithTheWaterRightUnderThePlane_IsThePlane()
+        {
+            Assert.AreEqual(0.4f, Wet(0.05f, water: 0.4f).LowestValueWithin(0.1f));
+        }
+
         [Test]
         public void ValuesOutsideZeroOne_AreClamped()
         {

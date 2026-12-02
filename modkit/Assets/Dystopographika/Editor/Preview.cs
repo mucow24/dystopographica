@@ -8,15 +8,17 @@ namespace Dystopographika
         static readonly Color WaterTint = new Color(0.10f, 0.35f, 0.85f);
         static readonly Color PlaneTint = new Color(0.15f, 0.75f, 0.25f);
         static readonly Color FilledTint = new Color(0.85f, 1f, 0.35f);
+        static readonly Color OffLimitsTint = new Color(0.9f, 0.15f, 0.1f);
 
         /// <summary>
         /// Colours a normalized map: blue below the water cursor, green inside the city
         /// plane band, grey elsewhere, all lighter with height. The result is in Unity's
         /// texture order, bottom row first. Given the same map as it was before the speck
         /// filter ran, the pixels the filter pulled into the plane are a brighter,
-        /// yellower green, so its effect can be seen.
+        /// yellower green, so its effect can be seen. Everything below `buildableFrom`,
+        /// where no building may stand, is tinted red on top of its own colour.
         /// </summary>
-        public static Color32[] Paint(Heightmap normalized, float water, float planeStart, float planeEnd, Heightmap beforeFilling = null)
+        public static Color32[] Paint(Heightmap normalized, float water, float planeStart, float planeEnd, Heightmap beforeFilling = null, float buildableFrom = 0f)
         {
             int width = normalized.Width, height = normalized.Height;
             var pixels = new Color32[width * height];
@@ -36,6 +38,7 @@ namespace Dystopographika
                         bool filled = beforeFilling != null && beforeFilling.Values[y * width + x] != value;
                         colour = Color.Lerp(colour, filled ? FilledTint : PlaneTint, 0.65f);
                     }
+                    if (value < buildableFrom) colour = Color.Lerp(colour, OffLimitsTint, 0.4f);
                     pixels[(height - 1 - y) * width + x] = colour;
                 }
             }
@@ -71,6 +74,13 @@ namespace Dystopographika
                 if (value < water) under++;
             return normalized.Values.Length == 0 ? 0f : under / (float)normalized.Values.Length;
         }
+
+        /// <summary>
+        /// How much of the centred square buildings may stand on, from 0 to 1: the share
+        /// of it at or above the lowest buildable value.
+        /// </summary>
+        public static float BuildableFraction(Heightmap normalized, float buildableFrom, float squareFraction) =>
+            PlaneFraction(normalized, buildableFrom, float.PositiveInfinity, squareFraction);
 
         /// <summary>
         /// How much of the centred square is on the city plane, from 0 to 1.

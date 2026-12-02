@@ -57,7 +57,7 @@ namespace Dystopographika
             Heightmap map = LandscapeBuilder.WithoutSpecks(unfilled, source.Width, settings);
 
             var picture = new Texture2D(map.Width, map.Height, TextureFormat.RGBA32, false);
-            picture.SetPixels32(Preview.Paint(map, settings.PaintedWater, settings.planeStart, settings.planeEnd, unfilled));
+            picture.SetPixels32(Preview.Paint(map, settings.PaintedWater, settings.planeStart, settings.planeEnd, unfilled, settings.BuildableFrom));
             File.WriteAllBytes(Argument("out"), picture.EncodeToPNG());
 
             float onPlane = Preview.PlaneFraction(map, settings.planeStart, settings.planeEnd, settings.buildAreaShare);

@@ -494,6 +494,68 @@ namespace Dystopographika.Tests
             Assert.AreEqual("Valley", settings.DisplayName);
         }
 
+        // The game stands buildings wherever the landscape lets it, its own small ones
+        // included, and over a valley those hang in the air. Building can be kept to
+        // ground near city level. Off, and in every preset from before, it is the
+        // whole map, as it always was.
+        [Test]
+        public void BuildingIsAllowedEverywhere_UnlessItIsLimited()
+        {
+            Assert.IsFalse(new LandscapeSettings().limitBuilding);
+            Assert.AreEqual(0f, new LandscapeSettings().BuildableFrom, "the whole map");
+            Assert.IsFalse(LandscapeSettings.FromJson("{\"modName\": \"Made before the setting\"}").limitBuilding, "a preset saved before the setting existed");
+
+            var limited = new LandscapeSettings { limitBuilding = true, buildableDepth = 0.7f };
+            LandscapeSettings copy = LandscapeSettings.FromJson(limited.ToJson());
+            Assert.IsTrue(copy.limitBuilding);
+            Assert.AreEqual(0.7f, copy.buildableDepth);
+        }
+
+        [Test]
+        public void BuildableFrom_OnADryMap_IsTheValueOfTheGroundAtTheBuildableDepth()
+        {
+            var settings = new LandscapeSettings
+            {
+                waterPlane = false, planeStart = 0.4f, planeEnd = 0.6f, lowestDepth = 2f, knee = 0f,
+                limitBuilding = true, buildableDepth = 1f,
+            };
+
+            Assert.AreEqual(0.2f, settings.BuildableFrom, 1e-5f, "halfway down to the lowest depth");
+
+            settings.buildableDepth = 2f;
+            Assert.AreEqual(0f, settings.BuildableFrom, "as deep as the map goes: the whole map again");
+
+            settings.buildableDepth = 1f;
+            settings.limitBuilding = false;
+            Assert.AreEqual(0f, settings.BuildableFrom, "and the depth says nothing while the limit is off");
+        }
+
+        // On a map with water the land lies within 0.062 of the city plane and the sea
+        // bed 0.26 under it, with nothing in between. So most depths come to the same
+        // thing: all of the land and none of the water.
+        [Test]
+        public void BuildableFrom_OnAMapWithWater_IsTheShoreline_ForAnyDepthBetweenTheWaterAndTheBed()
+        {
+            var settings = new LandscapeSettings { water = 0.2f, planeStart = 0.4f, planeEnd = 0.6f, knee = 0f, limitBuilding = true };
+
+            Assert.AreEqual(0.2f, settings.BuildableFrom, "the depth it starts with keeps buildings off the water");
+
+            settings.buildableDepth = 0.031f;
+            Assert.AreEqual(0.3f, settings.BuildableFrom, 1e-4f, "less than the water's depth: halfway down the shore");
+
+            settings.buildableDepth = 0.3f;
+            Assert.AreEqual(0f, settings.BuildableFrom, "deeper than the sea bed: the whole map");
+        }
+
+        [Test]
+        public void BuildableFrom_OnAPaintedMap_GoesByThePaintedLevels()
+        {
+            var settings = new LandscapeSettings { water = 0.05f, planeStart = 0.1f, planeEnd = 0.9f, limitBuilding = true };
+            var painted = new Heightmap(1, 1, new[] { 0.5f }, painted: true, paintedWater: true);
+
+            Assert.AreEqual(PaintedMap.Water, settings.For(painted).BuildableFrom);
+        }
+
         [Test]
         public void SmoothShores_AreOn_UnlessSwitchedOff()
         {

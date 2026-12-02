@@ -45,8 +45,13 @@ namespace Dystopographika
         [NonSerialized] bool previewStale;
         [NonSerialized] float planeFraction;
         [NonSerialized] float waterFraction;
+        // As last painted: the value below which nothing may be built (0 for no limit),
+        // and the share of the build area at or above it.
+        [NonSerialized] float buildableFrom;
+        [NonSerialized] float buildableFraction;
         [NonSerialized] bool waterWasRaised;
         [NonSerialized] bool showWaterNote;
+        [NonSerialized] bool showBuildingNote;
         [NonSerialized] int draggedCursor;
         [NonSerialized] List<string> problems;
         [NonSerialized] GUIStyle cursorLabel;
@@ -103,6 +108,7 @@ namespace Dystopographika
                     waterWasRaised = true;
                 }
                 showWaterNote = waterWasRaised;
+                showBuildingNote = settings.limitBuilding;
             }
 
             scroll = EditorGUILayout.BeginScrollView(scroll);
@@ -195,7 +201,8 @@ namespace Dystopographika
                 "Blue is under water and green is the city plane."
                 + (Painted ? "" : " Drag the three cursors on the bar.")
                 + (shown.waterPlane ? $" Water covers {waterFraction:P0} of the map." : "")
-                + (settings.speckSize > 0 ? " Brighter green is what the speck filter filled." : ""),
+                + (settings.speckSize > 0 ? " Brighter green is what the speck filter filled." : "")
+                + (buildableFrom > 0f ? " Tinted red is where nothing can be built." : ""),
                 EditorStyles.wordWrappedMiniLabel);
             if (showWaterNote)
                 EditorGUILayout.HelpBox(
@@ -240,9 +247,11 @@ namespace Dystopographika
                 previewTexture = new Texture2D(previewMap.Width, previewMap.Height, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
             }
             Heightmap filled = LandscapeBuilder.WithoutSpecks(previewMap, source.Width, shown);
-            previewTexture.SetPixels32(Preview.Paint(filled, shown.PaintedWater, shown.planeStart, shown.planeEnd, previewMap));
+            buildableFrom = shown.BuildableFrom;
+            previewTexture.SetPixels32(Preview.Paint(filled, shown.PaintedWater, shown.planeStart, shown.planeEnd, previewMap, buildableFrom));
             previewTexture.Apply();
             planeFraction = Preview.PlaneFraction(filled, shown.planeStart, shown.planeEnd, BuildAreaFraction());
+            buildableFraction = Preview.BuildableFraction(filled, buildableFrom, BuildAreaFraction());
             waterFraction = Preview.WaterFraction(filled, shown.PaintedWater);
             previewStale = false;
         }
@@ -378,6 +387,7 @@ namespace Dystopographika
                 settings.lowestDepth = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth", "How far the heightmap's lowest point drops below the city plane, in units. On a painted map, the depth of black. A unit is about 200 m."), settings.lowestDepth));
                 EditorGUILayout.LabelField(" ", $"About {LandscapeSettings.MetresText(settings.lowestDepth)} below the city.", EditorStyles.wordWrappedMiniLabel);
             }
+            DrawBuildingLimit();
             settings.speckSize = EditorGUILayout.IntSlider(new GUIContent("Fill specks under (px)", "Fills small holes in the city plane without blurring anything. Any patch of water, shore or hill smaller than this many heightmap pixels, with plane all the way round it, becomes plane. The preview shows what it filled in a brighter green. 0 is off. The preview is a smaller picture, so it shows the effect only roughly for limits under about 30."), settings.speckSize, 0, LargestSpeckSize);
             settings.smoothing = EditorGUILayout.Slider(new GUIContent("Smoothing", "Blurs the heightmap by this many pixels before mapping it. Clears specks of noise off the city plane. 0 is off."),settings.smoothing, 0f, 10f);
             settings.knee = EditorGUILayout.Slider(new GUIContent("Edge softness", "How gently terrain leaves the city plane, as a share of the heightmap's range. 0 gives a hard crease."), settings.knee, 0f, 0.25f);
@@ -386,6 +396,35 @@ namespace Dystopographika
             {
                 previewStale = true;
                 waterWasRaised = false;
+            }
+        }
+
+        /// <summary>
+        /// Whether buildings may stand anywhere, or only on ground near city level, and
+        /// how far below the city that reaches. The preview tints what is left out.
+        /// </summary>
+        void DrawBuildingLimit()
+        {
+            // The tick on the left, as the label is too long for the label column.
+            settings.limitBuilding = EditorGUILayout.ToggleLeft(
+                new GUIContent("Limit buildable area to terrain", "Off, buildings can stand anywhere on the map, and the game's own small buildings will stand in the air over a valley. On, they can stand only on the city plane, on everything higher, and on ground no deeper below the city than the buildable depth margin. A large building cannot reach past the edge of that ground, so leave some margin to spare. The preview tints red what is left out."),
+                settings.limitBuilding);
+            using (new EditorGUI.DisabledScope(!settings.limitBuilding))
+            {
+                settings.buildableDepth = Mathf.Max(0f, EditorGUILayout.FloatField(
+                    new GUIContent("Buildable depth margin", "How far below the city plane ground can lie and still be built on, in units. 0 leaves the city plane and everything above it. A unit is about 200 m. In the game, the red crosses over ground that cannot be built on are drawn this far below the city."),
+                    settings.buildableDepth));
+                if (!showBuildingNote) return;
+
+                string note = $"About {LandscapeSettings.MetresText(settings.buildableDepth)} below the city. ";
+                if (shown.BuildableFrom <= 0f)
+                    note += "Nothing on the map lies deeper, so buildings can stand anywhere.";
+                else
+                    note += $"Buildings can stand on {buildableFraction:P0} of the {settings.mapSize}% build area.";
+                // With water the ground does not go down evenly, and most depths come to the same thing.
+                if (shown.waterPlane)
+                    note += $" On a map with water the land lies within {LandscapeSettings.MetresText(shown.WaterDrop)} of the city and the sea bed {LandscapeSettings.MetresText(shown.BedDrop)} under it, with nothing in between: any depth between the two keeps buildings off the water and on all of the land.";
+                EditorGUILayout.LabelField(" ", note, EditorStyles.wordWrappedMiniLabel);
             }
         }
 

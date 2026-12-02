@@ -45,6 +45,40 @@ namespace Dystopographika.Tests
             Assert.IsTrue(IsGreen(unmarked[1]) && unmarked[1].r < marked[1].r, "and nothing is marked unless asked");
         }
 
+        // When building is kept to ground near city level, the preview shows where it
+        // is not allowed: everything below the lowest buildable value is tinted red.
+        [Test]
+        public void Paint_TintsRedWhereNothingMayBeBuilt()
+        {
+            var map = new Heightmap(4, 1, new[] { 0.1f, 0.3f, 0.35f, 0.5f });
+
+            Color32[] pixels = Preview.Paint(map, Water, PlaneStart, PlaneEnd, buildableFrom: 0.33f);
+            Color32[] unlimited = Preview.Paint(map, Water, PlaneStart, PlaneEnd);
+
+            Assert.IsTrue(pixels[1].r > pixels[1].g + 30 && pixels[1].r > pixels[1].b + 30, "shore that is too low is red");
+            Assert.Greater(pixels[0].r, unlimited[0].r + 30, "water is redder than it was");
+            Assert.Greater(pixels[0].b, pixels[1].b + 30, "and still not the colour of land");
+            Assert.AreEqual(unlimited[2], pixels[2], "shore that is high enough looks as it did");
+            Assert.AreEqual(unlimited[3], pixels[3], "and so does the plane");
+            Assert.IsTrue(IsGrey(unlimited[1]), "nothing is tinted unless there is a limit");
+        }
+
+        [Test]
+        public void BuildableFraction_CountsGroundAtOrAboveTheLimit_InsideTheCentredSquare()
+        {
+            var map = new Heightmap(4, 4, new[]
+            {
+                0.1f, 0.1f, 0.1f, 0.1f,
+                0.1f, 0.5f, 0.3f, 0.1f,
+                0.1f, 0.9f, 0.2f, 0.1f,
+                0.1f, 0.1f, 0.1f, 0.1f,
+            });
+
+            Assert.AreEqual(0.75f, Preview.BuildableFraction(map, 0.3f, 0.5f), 1e-6f);
+            Assert.AreEqual(3 / 16f, Preview.BuildableFraction(map, 0.3f, 1f), 1e-6f);
+            Assert.AreEqual(1f, Preview.BuildableFraction(map, 0f, 1f), "with no limit, all of it");
+        }
+
         [Test]
         public void Paint_HigherGroundIsLighter()
         {
