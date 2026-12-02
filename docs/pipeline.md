@@ -958,9 +958,19 @@ the scene is opened again. The Game view shows the same from a fixed camera.
   scene's colours, which the mirror image needs (§4.3), only if the project's
   render settings say so, and the ModKit's (`URP-Balanced`) say no. So the scene
   switches that setting on through URP's own property, in memory only, and
-  switches it off again when another scene is opened. The file is never written.
-  A test takes a picture the way the Scene view does and finds the towers' windows
-  on the water with the setting on and not with it off.
+  switches it off again when another scene is opened. A test takes a picture the
+  way the Scene view does and finds the towers' windows on the water with the
+  setting on and not with it off.
+- While the setting is on, the settings' file is left out of every save, through
+  Unity's `AssetModificationProcessor.OnWillSaveAssets`, and is saved as usual once
+  the scene is left. The switch alone is never saved, because it does not mark the
+  settings as changed. But URP marks every pipeline asset as changed whenever asset
+  bundles are built, which compiling a mod does, and the next save then writes all
+  of it, the switch included. Making a landscape saves, and so does closing the
+  editor. On 2026-12-02 a ModKit's file was found saying yes that way, and from
+  then on the scene took yes for the ModKit's own setting and never switched it
+  off. A file in that state is put right by hand, with the editor closed:
+  `m_RequireOpaqueTexture: 0` in `modkit/Assets/Settings/URP-Balanced.asset`.
 - The light and the glow are stand-ins, set by eye against pictures of the game,
   whose own lights and post-processing are not in the ModKit. The first light came
   from the side, 35 degrees up, and the water's glints were long thin worms seen
