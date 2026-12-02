@@ -405,13 +405,14 @@ namespace Dystopographika
         /// </summary>
         void DrawBuildingLimit()
         {
-            settings.limitBuilding = EditorGUILayout.Toggle(
-                new GUIContent("Keep buildings off low ground", "Off, buildings can stand anywhere on the map, and the game's own small buildings will stand in the air over a valley. On, they can stand only on the city plane, on everything higher, and on ground no deeper below the city than the buildable depth. A large building cannot reach past the edge of that ground, so leave some depth to spare. The preview tints red what is left out."),
+            // The tick on the left, as the label is too long for the label column.
+            settings.limitBuilding = EditorGUILayout.ToggleLeft(
+                new GUIContent("Limit buildable area to terrain", "Off, buildings can stand anywhere on the map, and the game's own small buildings will stand in the air over a valley. On, they can stand only on the city plane, on everything higher, and on ground no deeper below the city than the buildable depth margin. A large building cannot reach past the edge of that ground, so leave some margin to spare. The preview tints red what is left out."),
                 settings.limitBuilding);
             using (new EditorGUI.DisabledScope(!settings.limitBuilding))
             {
                 settings.buildableDepth = Mathf.Max(0f, EditorGUILayout.FloatField(
-                    new GUIContent("Buildable depth", "How far below the city plane ground can lie and still be built on, in units. 0 leaves the city plane and everything above it. A unit is about 200 m."),
+                    new GUIContent("Buildable depth margin", "How far below the city plane ground can lie and still be built on, in units. 0 leaves the city plane and everything above it. A unit is about 200 m."),
                     settings.buildableDepth));
                 if (!showBuildingNote) return;
 

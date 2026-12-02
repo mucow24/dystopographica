@@ -175,7 +175,8 @@ namespace Dystopographika
         /// The sheet buildings stand on, with holes where they may not: a second terrain,
         /// flat, as wide as the map, with a hole for every cell that is off limits. Only
         /// a collider uses it, so nothing of it is drawn. Holes are part of Unity's
-        /// terrain, and a ray dropped on a terrain collider goes through them.
+        /// terrain, and a ray dropped on a terrain collider goes through them, onto
+        /// the floor the prefab puts underneath (see OffLimitsFloorDepth).
         /// </summary>
         static TerrainData WriteBuildableGround(string path, bool[,] cells, float worldSize)
         {
@@ -320,6 +321,16 @@ namespace Dystopographika
         }
 
         /// <summary>
+        /// How far under city level the floor lies that keeps buildings off ground that
+        /// is off limits, in units. A hole in the sheet is not enough: seen in the game,
+        /// buildings go up where a landscape has no collider at all. They do not where
+        /// the first collider under them is below city level. Down to about 0.45 below it
+        /// the game marks such ground with red crosses, deeper it marks nothing, so the
+        /// floor is deeper.
+        /// </summary>
+        public const float OffLimitsFloorDepth = 1f;
+
+        /// <summary>
         /// The same layout as the ModKit's example landscape: a root at the origin, the
         /// terrain and a water plane under it.
         ///
@@ -328,7 +339,8 @@ namespace Dystopographika
         /// own, so the ground decides, and a large building cannot overlap a shore.
         /// Here, as in the Night City mod, they carry none and one flat sheet at city
         /// level takes their place: buildings can stand anywhere. Or, given
-        /// `buildable`, anywhere that sheet has no hole (see WriteBuildableGround).
+        /// `buildable`, anywhere that sheet has no hole (see WriteBuildableGround):
+        /// under the holes lies a floor, well below city level.
         /// </summary>
         static GameObject WritePrefab(string path, LandscapeSettings settings, TerrainShape shape, TerrainData terrainData, Material terrainMaterial, Material waterMaterial, TerrainData buildable)
         {
@@ -380,6 +392,13 @@ namespace Dystopographika
                     // A terrain starts at its south-west corner.
                     sheet.transform.localPosition = new Vector3(-settings.WorldSize / 2, 0f, -settings.WorldSize / 2);
                     sheet.AddComponent<TerrainCollider>().terrainData = buildable;
+
+                    // What a building over a hole comes down on, and is refused for.
+                    var floor = new GameObject("Off Limits Floor");
+                    floor.transform.SetParent(root.transform, false);
+                    var under = floor.AddComponent<BoxCollider>();
+                    under.center = new Vector3(0f, -OffLimitsFloorDepth - 0.5f, 0f);
+                    under.size = new Vector3(settings.WorldSize, 1f, settings.WorldSize);
                 }
                 return PrefabUtility.SaveAsPrefabAsset(root, path);
             }
