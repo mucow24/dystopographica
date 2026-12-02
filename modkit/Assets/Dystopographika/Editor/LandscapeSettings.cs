@@ -232,6 +232,21 @@ namespace Dystopographika
         /// </summary>
         public float BuildableFrom => limitBuilding ? Curve().LowestValueWithin(buildableDepth) : 0f;
 
+        /// <summary>The nearest to city level the floor under ground that is off limits comes, in units (10 m).</summary>
+        public const float LeastFloorDepth = 0.05f;
+
+        /// <summary>
+        /// How far under city level the floor lies that keeps buildings off ground that
+        /// is off limits, in units: the buildable depth. A hole in the sheet is not
+        /// enough to keep them off. Seen in the game, buildings go up where a landscape
+        /// has no collider at all, and do not where the first collider under them is
+        /// below city level. The game marks such ground with red crosses at that
+        /// collider's height, so with the floor at the buildable depth the crosses show
+        /// how far down building goes. The floor cannot be at city level itself, so
+        /// with no depth to speak of it stays a little under.
+        /// </summary>
+        public float OffLimitsFloorDepth => Mathf.Max(buildableDepth, LeastFloorDepth);
+
         /// <summary>
         /// Moves one cursor towards `value`. Cursors never cross. The plane start is the
         /// one that leads: the water cursor cannot rise past it, but it pushes the water

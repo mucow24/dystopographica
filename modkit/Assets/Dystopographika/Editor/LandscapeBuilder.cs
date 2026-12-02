@@ -84,14 +84,6 @@ namespace Dystopographika
                 : null;
             if (buildable == null && File.Exists(buildablePath)) AssetDatabase.DeleteAsset(buildablePath);
 
-            // Under the holes lies a floor (see WritePrefab). On a dry map it has the
-            // shape of the ground, which is one more file.
-            string floorPath = folder + "/Off Limits Ground.asset";
-            TerrainData floor = buildable != null && !settings.waterPlane
-                ? WriteOffLimitsGround(floorPath, shape, settings.WorldSize)
-                : null;
-            if (floor == null && File.Exists(floorPath)) AssetDatabase.DeleteAsset(floorPath);
-
             // One terrain, and a landscape for each kind of water asked for on it.
             var prefabs = new Dictionary<WaterKind, GameObject>();
             foreach (WaterKind kind in new[] { WaterKind.Normal, WaterKind.Custom })
@@ -107,7 +99,7 @@ namespace Dystopographika
                 Material water = !settings.waterPlane ? null
                     : kind == WaterKind.Custom ? WriteCustomWater(folder)
                     : FindOrCreateMaterial(folder + "/Water.mat", WaterColour, 0.07f);
-                prefabs[kind] = WritePrefab(path, settings, shape, terrainData, terrainMaterial, water, buildable, floor);
+                prefabs[kind] = WritePrefab(path, settings, shape, terrainData, terrainMaterial, water, buildable);
             }
             foreach (string leftover in FilesOfTheOldScheme)
                 if (File.Exists(folder + "/" + leftover)) AssetDatabase.DeleteAsset(folder + "/" + leftover);
@@ -166,13 +158,7 @@ namespace Dystopographika
                     everywhere[y, x, 0] = 1f;
             data.SetAlphamaps(0, 0, everywhere);
 
-            Save(data, path, isNew);
-            return data;
-        }
-
-        /// <summary>Saved at once. A change that waits in memory can be lost if Unity reloads the file first.</summary>
-        static void Save(TerrainData data, string path, bool isNew)
-        {
+            // Saved at once. A change that waits in memory can be lost if Unity reloads the file first.
             if (isNew)
             {
                 AssetDatabase.CreateAsset(data, path);
@@ -182,6 +168,7 @@ namespace Dystopographika
                 EditorUtility.SetDirty(data);
                 AssetDatabase.SaveAssetIfDirty(data);
             }
+            return data;
         }
 
         /// <summary>
@@ -189,7 +176,7 @@ namespace Dystopographika
         /// flat, as wide as the map, with a hole for every cell that is off limits. Only
         /// a collider uses it, so nothing of it is drawn. Holes are part of Unity's
         /// terrain, and a ray dropped on a terrain collider goes through them, onto
-        /// the floor the prefab puts underneath (see WritePrefab).
+        /// the floor the prefab puts underneath (see LandscapeSettings.OffLimitsFloorDepth).
         /// </summary>
         static TerrainData WriteBuildableGround(string path, bool[,] cells, float worldSize)
         {
@@ -203,32 +190,15 @@ namespace Dystopographika
             data.size = new Vector3(worldSize, 1f, worldSize);
             data.SetHoles(0, 0, cells);
 
-            Save(data, path, isNew);
-            return data;
-        }
-
-        /// <summary>
-        /// The floor under the sheet's holes on a dry map: a third terrain, with the
-        /// shape of the one that is drawn (see BuildableGround.Floor). Only a collider
-        /// uses it. The game marks ground it refuses with red crosses, at the height
-        /// of the collider it found there, so the collider is where the ground is.
-        /// </summary>
-        static TerrainData WriteOffLimitsGround(string path, TerrainShape shape, float worldSize)
-        {
-            var data = AssetDatabase.LoadAssetAtPath<TerrainData>(path);
-            bool isNew = data == null;
-            if (isNew) data = new TerrainData();
-
-            // The ceiling in the terrain's own measure: 0 at its base, 1 at its top.
-            float ceiling = Mathf.Max(0f, (-OffLimitsFloorGap - shape.BaseY) / shape.SizeY);
-            float[,] heights = BuildableGround.Floor(shape.Heights, ceiling, OffLimitsFloorResolution);
-
-            // Resolution goes first: setting it resets the size.
-            data.heightmapResolution = heights.GetLength(0);
-            data.size = new Vector3(worldSize, shape.SizeY, worldSize);
-            data.SetHeights(0, 0, heights);
-
-            Save(data, path, isNew);
+            if (isNew)
+            {
+                AssetDatabase.CreateAsset(data, path);
+            }
+            else
+            {
+                EditorUtility.SetDirty(data);
+                AssetDatabase.SaveAssetIfDirty(data);
+            }
             return data;
         }
 
@@ -351,28 +321,6 @@ namespace Dystopographika
         }
 
         /// <summary>
-        /// How far under city level the floor lies on a map with water, in units. A hole
-        /// in the sheet is not enough to keep buildings off: seen in the game, they go
-        /// up where a landscape has no collider at all. They do not where the first
-        /// collider under them is below city level, and the game marks such ground with
-        /// red crosses at the collider's height. A unit down, those are under the sea
-        /// bed, which is drawn, and out of sight. On a floor shaped like the bed they
-        /// would lie just under the water, all over it.
-        /// </summary>
-        public const float OffLimitsFloorDepth = 1f;
-
-        /// <summary>
-        /// On a dry map the floor has the shape of the ground, so the crosses lie on
-        /// the ground: on a flat floor they hung in the air over a valley. This is how
-        /// far under city level it stays at the least, in units (10 m), which keeps it
-        /// under the sheet where the sheet is solid.
-        /// </summary>
-        public const float OffLimitsFloorGap = 0.05f;
-
-        /// <summary>The most samples each way a floor shaped like the ground has. See BuildableGround.Floor.</summary>
-        public const int OffLimitsFloorResolution = 513;
-
-        /// <summary>
         /// The same layout as the ModKit's example landscape: a root at the origin, the
         /// terrain and a water plane under it.
         ///
@@ -382,10 +330,9 @@ namespace Dystopographika
         /// Here, as in the Night City mod, they carry none and one flat sheet at city
         /// level takes their place: buildings can stand anywhere. Or, given
         /// `buildable`, anywhere that sheet has no hole (see WriteBuildableGround):
-        /// under the holes lies a floor, below city level. It has the shape `floor`
-        /// (see WriteOffLimitsGround), or without one it is flat.
+        /// under the holes lies a floor, at the buildable depth.
         /// </summary>
-        static GameObject WritePrefab(string path, LandscapeSettings settings, TerrainShape shape, TerrainData terrainData, Material terrainMaterial, Material waterMaterial, TerrainData buildable, TerrainData floor)
+        static GameObject WritePrefab(string path, LandscapeSettings settings, TerrainShape shape, TerrainData terrainData, Material terrainMaterial, Material waterMaterial, TerrainData buildable)
         {
             var root = new GameObject("Landscape");
             try
@@ -437,20 +384,11 @@ namespace Dystopographika
                     sheet.AddComponent<TerrainCollider>().terrainData = buildable;
 
                     // What a building over a hole comes down on, and is refused for.
-                    var under = new GameObject("Off Limits Floor");
-                    under.transform.SetParent(root.transform, false);
-                    if (floor != null)
-                    {
-                        // Where the drawn terrain is. A dry map is not lifted.
-                        under.transform.localPosition = new Vector3(-settings.WorldSize / 2, shape.BaseY, -settings.WorldSize / 2);
-                        under.AddComponent<TerrainCollider>().terrainData = floor;
-                    }
-                    else
-                    {
-                        var box = under.AddComponent<BoxCollider>();
-                        box.center = new Vector3(0f, -OffLimitsFloorDepth - 0.5f, 0f);
-                        box.size = new Vector3(settings.WorldSize, 1f, settings.WorldSize);
-                    }
+                    var floor = new GameObject("Off Limits Floor");
+                    floor.transform.SetParent(root.transform, false);
+                    var under = floor.AddComponent<BoxCollider>();
+                    under.center = new Vector3(0f, -settings.OffLimitsFloorDepth - 0.5f, 0f);
+                    under.size = new Vector3(settings.WorldSize, 1f, settings.WorldSize);
                 }
                 return PrefabUtility.SaveAsPrefabAsset(root, path);
             }

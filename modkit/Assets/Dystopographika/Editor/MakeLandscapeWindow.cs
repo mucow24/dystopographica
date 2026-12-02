@@ -412,7 +412,7 @@ namespace Dystopographika
             using (new EditorGUI.DisabledScope(!settings.limitBuilding))
             {
                 settings.buildableDepth = Mathf.Max(0f, EditorGUILayout.FloatField(
-                    new GUIContent("Buildable depth margin", "How far below the city plane ground can lie and still be built on, in units. 0 leaves the city plane and everything above it. A unit is about 200 m."),
+                    new GUIContent("Buildable depth margin", "How far below the city plane ground can lie and still be built on, in units. 0 leaves the city plane and everything above it. A unit is about 200 m. In the game, the red crosses over ground that cannot be built on are drawn this far below the city."),
                     settings.buildableDepth));
                 if (!showBuildingNote) return;
 
