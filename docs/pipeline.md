@@ -324,8 +324,8 @@ Updating is importing the newer package over the old one.
 │ [ C:/maps/miami.png                                     ] [Browse]   │
 │ 2000 x 2000 pixels, 16-bit. The terrain will be resampled to 2049.   │
 │ ┌────────────────────────────┐   ┃▁▂▃▂▁          Top (4,000 m)       │
-│ │                            │   ┃▂▃▅▇█▇▅▃    ━━ plane end           │
-│ │  preview, with the         │   ┃▃▅▇████▇▅   ━━ plane start         │
+│ │                            │   ┃▂▃▅▇█▇▅▃    ━━ plane end (0 m)     │
+│ │  preview, with the         │   ┃▃▅▇████▇▅   ━━ plane start (0 m)   │
 │ │  starting build area       │   ┃▂▃▅▇▇▅▃▂    ━━ water               │
 │ │  outlined in yellow        │   ┃▁▂▃▂▁                              │
 │ │                            │                  Bottom (-52 m)      │
@@ -338,7 +338,8 @@ Updating is importing the newer package over the old one.
 │   [ ] Limit build area to terrain                                    │
 │       Buildable depth margin (m) [40]                                │
 │ Vertical scale                                                       │
-│   Peak height (m) [4000]   Lowest depth (m) [400] (dry maps only)    │
+│   Max height above plane (m) [4000]                                  │
+│   Max depth below plane (m) [400] (dry maps only)                    │
 │ Mapping                                                              │
 │   Plane start, Plane end                      sliders, 0 to 1        │
 │   [x] Water                                                          │
@@ -383,8 +384,8 @@ any blue or green in it is a painted map (a channel has to lead the other two by
 0.1, so a soft brush edge counts and a grey picture's faint colour cast does not);
 any other PNG is a heightmap, as before. The picture says what is water and what
 is plane, so for a painted map the window hides the levels bar, the three cursor
-sliders and the Water switch: there is water if anything is blue. Peak height,
-lowest depth, smoothing, the speck filter and edge softness still apply. The
+sliders and the Water switch: there is water if anything is blue. The two heights
+of the vertical scale, smoothing, the speck filter and edge softness still apply. The
 cursors keep their positions in the settings, for when the heightmap is chosen
 again.
 
@@ -410,11 +411,12 @@ Three numbers set the vertical scale. The first is a field in the window, the
 second is fixed, and the third is a field for a dry map only. The fields are
 typed in metres; the formulas below use units, 200 m each:
 
-- **Peak height** `P`: the in-game height of the heightmap's highest point;
+- **Peak height** `P`, "Max height above plane" in the window: the in-game
+  height of the heightmap's highest point;
 - **Water depth** `W`: how far the water surface lies below the city plane. Fixed
   at 0.062 (§4.3). It was a field while the ground decided where buildings stand;
-- **Lowest depth** `D`: on a dry map, the in-game depth of the heightmap's lowest
-  point. With water it is the depth of the sea bed, fixed at 0.26 (§4.3), and the
+- **Lowest depth** `D`, "Max depth below plane" in the window: on a dry map, the
+  in-game depth of the heightmap's lowest point. With water it is the depth of the sea bed, fixed at 0.26 (§4.3), and the
   window's field is greyed out.
 
 The image is first stretched so its lowest value is 0 and its highest is 1. Cursor

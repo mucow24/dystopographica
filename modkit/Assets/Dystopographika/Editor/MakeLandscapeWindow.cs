@@ -324,7 +324,8 @@ namespace Dystopographika
                     Color colour = i == LandscapeSettings.Water ? WaterColour : PlaneColour;
                     float y = Y(cursors[i]);
                     EditorGUI.DrawRect(new Rect(bar.x - 3f, y - 1f, bar.width + 10f, 2f), colour);
-                    names.Add(CursorNames[i]);
+                    // Both edges of the band become the city plane, which the ends are measured from.
+                    names.Add(i == LandscapeSettings.Water ? CursorNames[i] : $"{CursorNames[i]} ({InMetres(0f)})");
                     colours.Add(colour);
                     tops.Add(y - 8f);
                 }
@@ -423,10 +424,10 @@ namespace Dystopographika
         {
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Vertical scale", EditorStyles.boldLabel);
-            settings.peakHeightMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height (m)", "How far the heightmap's highest point rises above the city plane, in metres. Everything above the plane is scaled to it. On a painted map, the height of white."), settings.peakHeightMetres));
+            settings.peakHeightMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Max height above plane (m)", "How far the heightmap's highest point rises above the city plane, in metres. Everything above the plane is scaled to it. On a painted map, the height of white."), settings.peakHeightMetres));
             // Only a dry map has one. With water, the sea bed lies at a fixed level just under it.
             using (new EditorGUI.DisabledScope(shown.waterPlane))
-                settings.lowestDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth (m)", "How far the heightmap's lowest point drops below the city plane, in metres. Everything below the plane is scaled to it. On a painted map, the depth of black. For a dry map only: with water, the water and the sea bed lie at fixed levels just under the city."), settings.lowestDepthMetres));
+                settings.lowestDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Max depth below plane (m)", "How far the heightmap's lowest point drops below the city plane, in metres. Everything below the plane is scaled to it. On a painted map, the depth of black. For a dry map only: with water, the water and the sea bed lie at fixed levels just under the city."), settings.lowestDepthMetres));
             if (shown.waterPlane)
                 EditorGUILayout.LabelField(" ", $"With water, the water lies {InMetres(shown.WaterDrop)} under the city and the sea bed {InMetres(shown.BedDrop)}.", EditorStyles.wordWrappedMiniLabel);
         }
