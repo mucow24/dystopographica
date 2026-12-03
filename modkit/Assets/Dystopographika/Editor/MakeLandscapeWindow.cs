@@ -16,7 +16,7 @@ namespace Dystopographika
         const int HistogramBins = 256;
         const int LargestSpeckOnSlider = 5000;
         const float BarWidth = 64f;
-        const float BarLabelWidth = 140f;
+        const float BarLabelWidth = 110f;
         const float BuildAreaSize = LandscapeSettings.BuildAreaSize;
 
         static readonly Color WaterColour = new Color(0.35f, 0.6f, 1f);
@@ -61,7 +61,7 @@ namespace Dystopographika
         [MenuItem("Dystopographika/Make landscape")]
         public static void Open()
         {
-            GetWindow<MakeLandscapeWindow>("Make landscape").minSize = new Vector2(490f, 480f);
+            GetWindow<MakeLandscapeWindow>("Make landscape").minSize = new Vector2(460f, 480f);
         }
 
         // Unity only remembers a window's fields while the window stays open. The settings
@@ -210,7 +210,7 @@ namespace Dystopographika
             }
             EditorGUILayout.LabelField(
                 "Blue is under water and green is the city plane."
-                + (Painted ? "" : " Drag the three cursors on the bar: their elevations are on the scale set under Vertical scale.")
+                + (Painted ? "" : " Drag the three cursors on the bar.")
                 + (shown.waterPlane ? $" Water covers {waterFraction:P0} of the map." : "")
                 + (settings.speckSize > 0 ? " Brighter green is what the speck filter filled." : "")
                 + (buildableFrom > 0f ? " Tinted red is where nothing can be built." : ""),
@@ -314,8 +314,9 @@ namespace Dystopographika
                     EditorGUI.DrawRect(new Rect(bar.x, bar.yMax - (i + 1) * binHeight, length, Mathf.Max(binHeight, 1f)), new Color(0.8f, 0.8f, 0.8f, 0.75f));
                 }
 
-                // The labels, top one first: the top of the scale, the cursors, the bottom of the scale.
-                var names = new List<string> { settings.LevelLabel("Top", 1f) };
+                // The labels, top one first: the highest point, the cursors, the lowest point.
+                // The two ends give their height in the game, measured from the city.
+                var names = new List<string> { $"Top ({InMetres(settings.PeakRise)})" };
                 var colours = new List<Color> { ScaleColour };
                 var tops = new List<float> { bar.y - 2f };
                 for (int i = cursors.Length - 1; i >= (settings.waterPlane ? LandscapeSettings.Water : LandscapeSettings.PlaneStart); i--)
@@ -323,11 +324,11 @@ namespace Dystopographika
                     Color colour = i == LandscapeSettings.Water ? WaterColour : PlaneColour;
                     float y = Y(cursors[i]);
                     EditorGUI.DrawRect(new Rect(bar.x - 3f, y - 1f, bar.width + 10f, 2f), colour);
-                    names.Add(settings.LevelLabel(CursorNames[i], cursors[i]));
+                    names.Add(CursorNames[i]);
                     colours.Add(colour);
                     tops.Add(y - 8f);
                 }
-                names.Add(settings.LevelLabel("Bottom", 0f));
+                names.Add($"Bottom ({InMetres(-settings.BedDrop)})");
                 colours.Add(ScaleColour);
                 tops.Add(bar.yMax - LabelSpacing);
 
@@ -422,15 +423,12 @@ namespace Dystopographika
         {
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Vertical scale", EditorStyles.boldLabel);
-            settings.peakHeightMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height (m)", "The elevation of the heightmap's highest point, in metres. With the lowest depth it sets the scale of the whole map: the land comes out true to it, as far above or below the city as its elevation is from the plane's. Changing it leaves the plane and the water on the same ground, and their elevations change with it."), settings.peakHeightMetres));
-            settings.lowestDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth (m)", "How far below 0 m the heightmap's lowest point lies, in metres. 0 if the lowest point is sea level. On a map with water it only sets the scale: the water and the sea bed lie at fixed levels just under the city."), settings.lowestDepthMetres));
-
-            string note = $"In the game the highest point stands {InMetres(shown.PeakRise)} above the city";
-            note += shown.waterPlane
-                ? $". The water lies {InMetres(shown.WaterDrop)} under the city and the sea bed {InMetres(shown.BedDrop)}, whatever the scale."
-                : $", and the lowest lies {InMetres(shown.BedDrop)} below it.";
-            if (Painted) note += " A painted map has no cursors: its heights go by where Plane start and Plane end were last set for a heightmap.";
-            EditorGUILayout.LabelField(" ", note, EditorStyles.wordWrappedMiniLabel);
+            settings.peakHeightMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height (m)", "How far the heightmap's highest point rises above the city plane, in metres. Everything above the plane is scaled to it. On a painted map, the height of white."), settings.peakHeightMetres));
+            // Only a dry map has one. With water, the sea bed lies at a fixed level just under it.
+            using (new EditorGUI.DisabledScope(shown.waterPlane))
+                settings.lowestDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth (m)", "How far the heightmap's lowest point drops below the city plane, in metres. Everything below the plane is scaled to it. On a painted map, the depth of black. For a dry map only: with water, the water and the sea bed lie at fixed levels just under the city."), settings.lowestDepthMetres));
+            if (shown.waterPlane)
+                EditorGUILayout.LabelField(" ", $"With water, the water lies {InMetres(shown.WaterDrop)} under the city and the sea bed {InMetres(shown.BedDrop)}.", EditorStyles.wordWrappedMiniLabel);
         }
 
         void DrawMapping()
@@ -441,15 +439,15 @@ namespace Dystopographika
             // On a painted map the picture says where the plane and the water are, and whether there is water.
             if (!Painted)
             {
-                CursorSlider(LandscapeSettings.PlaneStart, settings.planeStart, "Plane start (m)", "Heights between plane start and plane end are flattened into the city plane.");
-                CursorSlider(LandscapeSettings.PlaneEnd, settings.planeEnd, "Plane end (m)", "Heights between plane start and plane end are flattened into the city plane.");
+                CursorSlider(LandscapeSettings.PlaneStart, settings.planeStart, "Plane start", "Heights between plane start and plane end are flattened into the city plane.");
+                CursorSlider(LandscapeSettings.PlaneEnd, settings.planeEnd, "Plane end", "Heights between plane start and plane end are flattened into the city plane.");
                 settings.waterPlane = EditorGUILayout.Toggle(new GUIContent("Water", "Whether the map has water. Off makes a dry map: no water surface, and the water level is ignored."), settings.waterPlane);
             }
             using (new EditorGUI.IndentLevelScope(Painted ? 0 : 1))
             {
                 if (!Painted)
                     using (new EditorGUI.DisabledScope(!settings.waterPlane))
-                        CursorSlider(LandscapeSettings.Water, settings.water, "Water level (m)", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
+                        CursorSlider(LandscapeSettings.Water, settings.water, "Water level", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
                 // A painted map has no cursors, and has shores all the same.
                 using (new EditorGUI.DisabledScope(!shown.waterPlane))
                     settings.smoothShore = EditorGUILayout.Toggle(new GUIContent("Smooth shores", "On, the land comes down to the water in a short slope and the coast is a smooth line. It rounds corners and loses water or land a single heightmap pixel wide. Off, the shore is a cliff and the coast follows the heightmap's pixels in steps."), settings.smoothShore);
@@ -476,12 +474,10 @@ namespace Dystopographika
             settings.speckSize = Mathf.Max(0, EditorGUI.IntField(new Rect(row.xMax - box, row.y, box, row.height), settings.speckSize));
         }
 
-        /// <summary>A cursor as its elevation in metres, on the scale that the peak height and the lowest depth set.</summary>
         void CursorSlider(int cursor, float value, string label, string tooltip)
         {
-            float metres = settings.Elevation(value);
-            float changed = EditorGUILayout.Slider(new GUIContent(label, tooltip + " An elevation in metres, between the heightmap's lowest point and its highest."), metres, settings.Elevation(0f), settings.Elevation(1f));
-            if (changed != metres) settings.MoveCursor(cursor, settings.ValueAt(changed));
+            float changed = EditorGUILayout.Slider(new GUIContent(label, tooltip + " 0 is the heightmap's lowest point, 1 its highest."), value, 0f, 1f);
+            if (changed != value) settings.MoveCursor(cursor, changed);
         }
 
         void DrawMod()

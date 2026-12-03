@@ -67,14 +67,10 @@ namespace Dystopographika
         public int mapSize = 400;
         public float buildAreaShare = 1f;
 
-        // The map's vertical scale, in metres: the elevation of the heightmap's highest
-        // point, and how far below 0 m its lowest point lies. Every value in between
-        // lies on the line between the two (see Elevation), and the land comes out
-        // true to that scale, as far above or below the city as its elevation is from
-        // the plane's. With water, the water and the sea bed lie at fixed levels all
-        // the same (see BedDrop), and the lowest depth only sets the scale.
+        // Metres, measured up and down from the city plane. The lowest depth shapes a
+        // dry map only: with water, the sea bed lies at a fixed level. See BedDrop.
         public float peakHeightMetres = 4000f;
-        public float lowestDepthMetres;
+        public float lowestDepthMetres = 400f;
 
         public float smoothing = 1f;
         public int speckSize;
@@ -131,32 +127,12 @@ namespace Dystopographika
         /// How far below the drawn city plane the sea bed lies: the little that Night
         /// City's levels leave. Nothing is built on the terrain, so the bed has no need
         /// to be deep, and a deep one made the water look like a canyon from above. On
-        /// a dry map this is the heightmap's lowest point, as far under the city as the
-        /// scale puts it under the plane start.
+        /// a dry map this is the heightmap's lowest point, at the lowest depth.
         /// </summary>
-        public float BedDrop => waterPlane ? NightCityGround - NightCitySeaBed : Units(Scaled.planeStart * RangeMetres);
+        public float BedDrop => waterPlane ? NightCityGround - NightCitySeaBed : Units(lowestDepthMetres);
 
-        /// <summary>How far above the city plane the heightmap's highest point stands, in units: as far as the scale puts it above the plane end.</summary>
-        public float PeakRise => Units((1f - Scaled.planeEnd) * RangeMetres);
-
-        /// <summary>From the heightmap's lowest point to its highest, in metres.</summary>
-        public float RangeMetres => Mathf.Max(peakHeightMetres + lowestDepthMetres, 0f);
-
-        /// <summary>The elevation of a heightmap value, in metres: the lowest depth below zero at 0, the peak height at 1.</summary>
-        public float Elevation(float value) => value * RangeMetres - lowestDepthMetres;
-
-        /// <summary>The heightmap value at an elevation in metres: Elevation, the other way round, and never off the heightmap.</summary>
-        public float ValueAt(float metres) => RangeMetres > 0f ? Mathf.Clamp01((metres + lowestDepthMetres) / RangeMetres) : 0f;
-
-        /// <summary>What stands beside a level on the levels bar: "plane start (650 m)".</summary>
-        public string LevelLabel(string name, float value) => $"{name} ({MetresText(Elevation(value))})";
-
-        // A painted map's cursors stand at fixed levels that say nothing of elevations.
-        // Its heights go by the cursors of the settings it was made from: a map
-        // exported as a picture and read back comes out the height it was.
-        [NonSerialized] LandscapeSettings entered;
-
-        LandscapeSettings Scaled => entered ?? this;
+        /// <summary>How far above the city plane the heightmap's highest point stands, in units.</summary>
+        public float PeakRise => Units(peakHeightMetres);
 
         public string Folder => "Assets/" + modName;
 
@@ -249,7 +225,6 @@ namespace Dystopographika
             copy.planeStart = PaintedMap.PlaneStart;
             copy.planeEnd = PaintedMap.PlaneEnd;
             copy.waterPlane = source.HasPaintedWater;
-            copy.entered = this;
             return copy;
         }
 
@@ -366,26 +341,17 @@ namespace Dystopographika
             return settings;
         }
 
-        /// <summary>
-        /// The heights of a preset from before the scale was in metres: in units, and
-        /// each measured from the city plane, with a scale of its own above and below.
-        /// One scale cannot keep both. It is the one that puts the peak where it was,
-        /// which on a map with water is the same map as before.
-        /// </summary>
+        /// <summary>The heights of a preset from before they were typed in metres: in units.</summary>
         [Serializable]
         class InUnits
         {
-            public float peakHeight = -1f, lowestDepth = 2f, buildableDepth = -1f;
+            public float peakHeight = -1f, lowestDepth = -1f, buildableDepth = -1f;
 
             public void MoveTo(LandscapeSettings settings)
             {
+                if (peakHeight >= 0f) settings.peakHeightMetres = Metres(peakHeight);
+                if (lowestDepth >= 0f) settings.lowestDepthMetres = Metres(lowestDepth);
                 if (buildableDepth >= 0f) settings.buildableDepthMetres = Metres(buildableDepth);
-                if (peakHeight < 0f) return;
-
-                float above = 1f - settings.planeEnd;
-                float range = above > 0f ? Metres(peakHeight) / above : Metres(peakHeight + lowestDepth);
-                settings.lowestDepthMetres = Mathf.Min(Metres(lowestDepth), range);
-                settings.peakHeightMetres = range - settings.lowestDepthMetres;
             }
         }
 

@@ -19,7 +19,7 @@ namespace Dystopographika.Tests
         {
             modName = ModName, author = "Tester", version = 3, minorVersion = 2, landscapeName = "Test Valley",
             water = 0.1f, planeStart = 0.4f, planeEnd = 0.6f,
-            mapSize = 100, buildAreaShare = 0.25f, peakHeightMetres = 5000f, lowestDepthMetres = 0f, smoothing = 0f, knee = 0f,
+            mapSize = 100, buildAreaShare = 0.25f, peakHeightMetres = 2000f, lowestDepthMetres = 400f, smoothing = 0f, knee = 0f,
         };
 
         // A map with water is in the first file. The second is the same map with normal
@@ -71,10 +71,10 @@ namespace Dystopographika.Tests
 
             Assert.AreEqual(Vector3.zero, prefab.transform.position);
             Assert.AreEqual(33, data.heightmapResolution);
-            Assert.AreEqual(new Vector3(200f, 20f, 200f), data.size);
+            Assert.AreEqual(new Vector3(200f, 12f, 200f), data.size);
             Assert.AreEqual(-100f, corner.x);
             Assert.AreEqual(-100f, corner.z);
-            Assert.AreEqual(-10f, corner.y + data.GetHeight(0, 16), 1e-3f, "west edge, the lowest point");
+            Assert.AreEqual(-2f, corner.y + data.GetHeight(0, 16), 1e-3f, "west edge, the lowest point");
             Assert.AreEqual(10f, corner.y + data.GetHeight(32, 16), 1e-3f, "east edge, the highest point");
             Assert.AreSame(Load<TerrainData>("Terrain Data.asset"), data);
             Assert.AreSame(Load<Material>("Terrain.mat"), terrain.materialTemplate);
@@ -375,8 +375,8 @@ namespace Dystopographika.Tests
         // The price of the sheet under the whole map: the game's own small buildings
         // stand in the air over a valley. With building limited, the sheet has holes
         // wherever the ground lies deeper below the city than the buildable depth. The
-        // ramp falls ten units from the plane's edge (value 0.4) to the west edge, so a
-        // depth of five units (1,000 m) is the value 0.2: the sheet starts at the first whole cell
+        // ramp falls two units (400 m) from the plane's edge (value 0.4) to the west
+        // edge, so a depth of one unit (200 m) is the value 0.2: the sheet starts at the first whole cell
         // east of that, at column 7 of 32, which is x = -56.25.
         //
         // A hole alone does nothing. Seen in the game (2026-12-02): where a landscape
@@ -392,15 +392,15 @@ namespace Dystopographika.Tests
             LandscapeSettings settings = Settings();
             settings.waterPlane = false;
             settings.limitBuilding = true;
-            settings.buildableDepthMetres = 1000f;
+            settings.buildableDepthMetres = 200f;
 
             LandscapeBuilder.Make(settings, Ramp());
 
             GameObject landscape = UnityEngine.Object.Instantiate(Load<GameObject>(Plain));
             try
             {
-                Assert.AreEqual(-5f, LandsAt(landscape, -95f, 0f), 1e-5f, "over the bottom of the valley: five units down, the buildable depth");
-                Assert.AreEqual(-5f, LandsAt(landscape, -60f, 30f), 1e-5f, "just deeper than the buildable depth");
+                Assert.AreEqual(-1f, LandsAt(landscape, -95f, 0f), 1e-5f, "over the bottom of the valley: one unit down, the buildable depth");
+                Assert.AreEqual(-1f, LandsAt(landscape, -60f, 30f), 1e-5f, "just deeper than the buildable depth");
                 Assert.AreEqual(0f, LandsAt(landscape, -52f, 30f), "just within it, on the slope");
                 Assert.AreEqual(0f, LandsAt(landscape, 0f, 30f), "on the city plane");
                 Assert.AreEqual(0f, LandsAt(landscape, 95f, -60f), "inside the hill");
@@ -431,14 +431,14 @@ namespace Dystopographika.Tests
             settings.waterPlane = false;
             settings.limitBuilding = true;
             // All but the bottom of the valley: the sheet starts at column 1, x = -93.75.
-            settings.buildableDepthMetres = 1900f;
+            settings.buildableDepthMetres = 380f;
 
             LandscapeBuilder.Make(settings, Ramp());
 
             GameObject landscape = UnityEngine.Object.Instantiate(Load<GameObject>(Plain));
             try
             {
-                Assert.AreEqual(-9.5f, LandsAt(landscape, -98f, 0f), 1e-5f, "the bottom of the valley is off the sheet");
+                Assert.AreEqual(-1.9f, LandsAt(landscape, -98f, 0f), 1e-5f, "the bottom of the valley is off the sheet");
                 foreach (float x in new[] { -90f, -60f, -1f, 1f, 60f, 99f })
                     foreach (float z in new[] { -99f, -60f, -1f, 1f, 60f, 99f })
                         Assert.AreEqual(0f, LandsAt(landscape, x, z), $"at ({x}, {z})");
@@ -517,20 +517,20 @@ namespace Dystopographika.Tests
             LandscapeSettings settings = Settings();
             settings.waterPlane = false;
             settings.limitBuilding = true;
-            settings.buildableDepthMetres = 1000f;
+            settings.buildableDepthMetres = 200f;
             LandscapeBuilder.Make(settings, Ramp());
             Assert.IsNotNull(Load<TerrainData>("Buildable Ground.asset"));
             Assert.IsInstanceOf<TerrainCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>());
             Assert.AreNotSame(Load<TerrainData>("Terrain Data.asset"), Load<TerrainData>("Buildable Ground.asset"));
             Assert.IsNotNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"));
 
-            settings.buildableDepthMetres = 2000f;
+            settings.buildableDepthMetres = 400f;
             LandscapeBuilder.Make(settings, Ramp());
             Assert.IsNull(Load<TerrainData>("Buildable Ground.asset"), "as deep as the map goes");
             Assert.IsInstanceOf<BoxCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>(), "the one flat sheet again");
             Assert.IsNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"), "and no floor under it");
 
-            settings.buildableDepthMetres = 1000f;
+            settings.buildableDepthMetres = 200f;
             LandscapeBuilder.Make(settings, Ramp());
             settings.limitBuilding = false;
             LandscapeBuilder.Make(settings, Ramp());
@@ -658,7 +658,7 @@ namespace Dystopographika.Tests
 
             LandscapeSettings changed = Settings();
             changed.landscapeName = "Renamed";
-            changed.peakHeightMetres = 15000f;
+            changed.peakHeightMetres = 6000f;
             LandscapeBuilder.Make(changed, Ramp());
 
             Assert.AreEqual(manifestId, Load<ModContentManifest>("Manifest.asset").Id);
@@ -804,10 +804,7 @@ namespace Dystopographika.Tests
         }
 
         // Exporting the map and making the landscape from the export, untouched, gives
-        // the landscape the heightmap itself gives. The picture holds no elevations,
-        // only what is higher and lower than the city. How high the peak stands over
-        // the city still comes from where the scale puts the plane, so the plane's
-        // cursors are left as they were when the picture was exported.
+        // the landscape the heightmap itself gives.
         [TestCase(true)]
         [TestCase(false)]
         public void ExportPaintedMap_ThenMake_GivesTheSameTerrain(bool water)
@@ -825,8 +822,9 @@ namespace Dystopographika.Tests
 
                 LandscapeBuilder.ExportPaintedMap(settings, Ramp(), file);
                 Heightmap painted = HeightmapFile.Load(file);
-                // The picture says what is water, and whether there is any.
-                settings.water = 0.05f;
+                // The cursors no longer matter: the picture says what is water and plane.
+                settings.water = settings.planeStart = 0.05f;
+                settings.planeEnd = 0.95f;
                 settings.waterPlane = !water;
                 LandscapeBuilder.Make(settings, painted);
 
@@ -834,7 +832,7 @@ namespace Dystopographika.Tests
                 terrain = Load<GameObject>(prefab).GetComponentInChildren<Terrain>();
                 for (int x = 0; x < 33; x++)
                     Assert.AreEqual(expected[x], terrain.transform.localPosition.y + terrain.terrainData.GetHeight(x, 16), 2e-3f, $"column {x}");
-                Assert.AreEqual(0.05f, LandscapeSettings.Load(ModName).water, "the mod's saved settings are the window's own");
+                Assert.AreEqual(0.05f, LandscapeSettings.Load(ModName).planeStart, "the mod's saved settings are the window's own");
             }
             finally
             {
