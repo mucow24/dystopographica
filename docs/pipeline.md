@@ -33,9 +33,10 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
   on the origin at world y = 0; only surface at y = 0 is buildable.
 - **Heights are remapped by a levels curve, and the shore is then sloped.** Three cursors on a
   histogram of the heightmap set the shoreline and a band of input heights that
-  becomes the city plane, and two numbers set the in-game height of the highest
-  point and, on a dry map, the depth of the lowest. With water, the water and the
-  sea bed lie at fixed levels (§4.3). The curve is monotone and applied per
+  becomes the city plane, and two numbers in metres set the map's vertical scale:
+  the elevation of the heightmap's highest point and how far below 0 m its lowest
+  lies. The land comes out true to that scale, at 200 m to a unit. With water, the
+  water and the sea bed lie at fixed levels all the same (§4.3). The curve is monotone and applied per
   pixel, so the terrain's shape is preserved and no masks or image editing are
   needed. This is what makes real-world elevation data of mostly flat areas usable
   directly. The one thing that is not per pixel is the shore: on a map with water,
@@ -61,10 +62,10 @@ inspecting the five landscape mods you are subscribed to on the Steam Workshop.
 | Where the tool lives | Editor-only C# inside the user's ModKit project | Their ModKit does the compile; nothing of Voids Within's ships in our package; the editor gives preview and touch-up for free |
 | Distribution | `.unitypackage` (same mechanism the ModKit uses for updates) | Zero new concepts for modders |
 | Heightmap handling | A global, monotone levels curve with a plateau (three cursors: water, plane start, plane end) plus optional input smoothing; on a map with water, a sloped shore within a few samples of the waterline (§4.2), which can be switched off | Works on raw real-world data without an image editor; preserves terrain shape. The curve alone draws coasts in steps one sample wide. Region-based flattening of the buildable square was rejected because what is *not* flat inside the square is the point of a custom landscape |
-| Vertical scale | Two numbers, one per side of the plane: the in-game height of the highest point and the in-game depth of the lowest. With water the second gives way to a fixed sea bed | Terrain above the playfield often needs different scaling from terrain below it; typing where the extremes should land is more direct than a units-per-value factor |
+| Vertical scale | One scale in metres for the whole map, set by two numbers: the elevation of the heightmap's highest point ("Peak height") and how far below 0 m its lowest lies ("Lowest depth"). Every level in the window is an elevation on it, and the land comes out as far above or below the city as its elevation is from the plane's. With water, the water and the sea bed keep their fixed levels and the lowest depth only sets the scale | Changed on 2026-12-03. Until then the two numbers were in-game heights in units, one per side of the plane, each side scaled on its own. Elevations are what a real heightmap comes with, the cursors can then be read in metres ("plane start (650 m)"), and stretching the scale leaves them on the same ground. The price: the two sides can no longer be stretched separately. A preset from before is read as the scale that puts its peak where it was, which on a map with water is the same map |
 | Water height | Fixed: 0.062 under the drawn land, Night City's levels (§4.3). The water cursor only picks the shoreline | In real coastal data the sea is barely lower than the land, so a height read off the curve put the water level with the city. A depth field came next. It went on 2026-11-24, once buildings could stand anywhere: the level then has to suit a building standing in the water |
 | Landscapes per mod | One map at one size, chosen in the window (100%, 200% or 400%; default 400%). A map with water is one landscape, with the custom water; ticking "Also make a version with normal water" adds a second on the same terrain, "(normal water)". Re-run overwrites in place | The game does not scale a landscape for a larger map size. A landscape per size was tried on 2026-11-23 and dropped the same day: three sizes times two waters was too much to choose from, and one 400% map already works at every size, on its middle, as the Workshop maps do. The smaller sizes stay available for maps that should fill a small build area exactly. Until 2026-11-24 every map with water got both waters; the custom one is good enough now to be the default |
-| Where buildings may stand | Anywhere, by default: one flat collider under the whole map, with the land and the water drawn at Night City's levels, just above it. On request ("Limit buildable area to terrain"), only on ground no deeper below the city than a set depth: the same flat sheet with holes in it, and a floor at that depth under the holes (§4.2, §4.3) | Chosen on 2026-11-24 over the ground deciding (large buildings cannot overlap a shore) and over a strip along the shore (not built). The game's small fill-in buildings spill onto the water; the Density Brush clears them, and at these levels the ones left stand in the water, which can look good. The ground-deciding layout stayed for a day as the off position of a "Build anywhere" switch and was then removed, with the water depth field only it used. The limit came on 2026-12-02, for dry maps whose city stands above a valley: there the small buildings hang in the air, with no water to hide in |
+| Where buildings may stand | Anywhere, by default: one flat collider under the whole map, with the land and the water drawn at Night City's levels, just above it. On request ("Limit build area to terrain"), only on ground no deeper below the city than a set depth: the same flat sheet with holes in it, and a floor at that depth under the holes (§4.2, §4.3) | Chosen on 2026-11-24 over the ground deciding (large buildings cannot overlap a shore) and over a strip along the shore (not built). The game's small fill-in buildings spill onto the water; the Density Brush clears them, and at these levels the ones left stand in the water, which can look good. The ground-deciding layout stayed for a day as the off position of a "Build anywhere" switch and was then removed, with the water depth field only it used. The limit came on 2026-12-02, for dry maps whose city stands above a valley: there the small buildings hang in the air, with no water to hide in |
 | Terrain representation | Unity Terrain (not mesh) for v1 | Documented path, example uses it, compact int16 heights, free LOD and collider |
 | Rejected: Python orchestration driving batch Unity | Dropped | Unnecessary once the tool is inside the editor |
 | Rejected: patching a pre-built bundle without Unity | Dropped | Relies on undeclared properties of the ModKit's output and re-serialising bundles ourselves |
@@ -101,7 +102,7 @@ suppresses the procedural mountains. The example landscape sets both.
   20-foot one at that scale. The game's own traffic car, 0.0228 × 0.0094 units, is
   4.6 × 1.9 m. The stock towers are not to that scale: their painted window rows
   are about 0.03 units apart, which is 100 to 150 m to a unit if a row is a storey.
-  The window shows the peak height and lowest depth in metres at 200.
+  Every height in the window is in metres at 200 to a unit, at every map size.
 - Buildable surface must be at **world y = 0** ("the buildable space always has to be
   right at world 0"; docs: tiles cannot be placed where the landscape is "too far
   above or too far below" the grid plane). The tolerance is not published.
@@ -323,23 +324,27 @@ Updating is importing the newer package over the old one.
 │ Heightmap                                                            │
 │ [ C:/maps/miami.png                                     ] [Browse]   │
 │ 2000 x 2000 pixels, 16-bit. The terrain will be resampled to 2049.   │
-│ ┌────────────────────────────┐   ┃▁▂▃▂▁                              │
-│ │                            │   ┃▂▃▅▇█▇▅▃    ━━ plane end           │
-│ │  preview, with the         │   ┃▃▅▇████▇▅   ━━ plane start         │
-│ │  starting build area       │   ┃▂▃▅▇▇▅▃▂    ━━ water               │
-│ │  outlined in yellow        │   ┃▁▂▃▂▁                              │
+│ ┌────────────────────────────┐   ┃▁▂▃▂▁          Top (4,000 m)       │
+│ │                            │   ┃▂▃▅▇█▇▅▃    ━━ plane end (800 m)   │
+│ │  preview, with the         │   ┃▃▅▇████▇▅   ━━ plane start (650 m) │
+│ │  starting build area       │   ┃▂▃▅▇▇▅▃▂    ━━ water (0 m)         │
+│ │  outlined in yellow        │   ┃▁▂▃▂▁          Bottom (-400 m)     │
 │ └────────────────────────────┘   histogram, lowest values at bottom  │
 │ Blue is under water and green is the city plane. The plane covers    │
 │ 67% of the starting build area.                                      │
 │ [ Export as a painted map ]                                          │
-│ Mapping                                                              │
-│   Plane end, Plane start                      sliders, 0 to 1        │
-│   [x] Water   Water level (slider)                                   │
-│   [x] Smooth shores                                                  │
+│ Buildable area                                                       │
 │   Map size [400% ▾]   Build area (% of map) [100]                    │
-│   Peak height [20]   Lowest depth [2] (on a dry map only)            │
-│   [ ] Limit buildable area to terrain   Buildable depth margin [0.2] │
-│   Fill specks under (px) [0]   Smoothing [1]   Edge softness [0.01]  │
+│   [ ] Limit build area to terrain                                    │
+│       Buildable depth margin (m) [40]                                │
+│ Vertical scale                                                       │
+│   Peak height (m) [4000]   Lowest depth (m) [0]                      │
+│ Mapping                                                              │
+│   Plane start (m), Plane end (m)     sliders, bottom to top          │
+│   [x] Water                                                          │
+│       Water level (m) (slider)   [x] Smooth shores                   │
+│ Preprocessing                                                        │
+│   Smoothing [1]   Fill specks under (px) [0]   Edge softness [0.01]  │
 │ Mod                                                                  │
 │   Mod name [ ]   Author [ ]   Version [1]   Minor version [0]        │
 │   [ Load this mod's saved settings ]                                 │
@@ -371,7 +376,7 @@ full size) as a 16-bit colour PNG to paint on in an image editor:
 - green is the city plane;
 - grey is everything else, and its lightness is its height. Mid-grey is level with
   the city plane, white is the peak, and black is as low as land goes: the
-  waterline, or the lowest depth on a map with nothing blue.
+  waterline, or the lowest point on a map with nothing blue.
 
 The painted file is chosen with the same Browse button as a heightmap. A PNG with
 any blue or green in it is a painted map (a channel has to lead the other two by
@@ -381,7 +386,11 @@ is plane, so for a painted map the window hides the levels bar, the three cursor
 sliders and the Water switch: there is water if anything is blue. Peak height,
 lowest depth, smoothing, the speck filter and edge softness still apply. The
 cursors keep their positions in the settings, for when the heightmap is chosen
-again.
+again. The plane's two still count for one thing. The picture holds no elevations,
+only what is higher and lower than the city, so how high white stands over the
+city, and how deep black lies under it on a dry map, is what the scale gives for
+the plane end and plane start in the settings. An export read back with the
+settings it was made with comes out the height it was.
 
 Inside, a painted map is turned into an ordinary map of values with water, plane
 and heights at fixed levels (blue 0, shore 0.2 to 0.4, green 0.5, hills 0.6 to 1),
@@ -401,15 +410,18 @@ shows as a spike. Three cursors slide along it and cannot cross:
 - `a`, the middle, marks the start of the city-plane band;
 - `b`, the top, marks its end.
 
-Three numbers set the vertical scale. The first is a field in the window, the
-second is fixed, and the third is a field on a dry map only:
+Two fields in metres set the vertical scale: the peak height, the elevation of the
+heightmap's highest point, and the lowest depth, how far below 0 m its lowest
+point lies. A value `t` has the elevation `t × (peak + lowest) − lowest`, which is
+what the window shows beside each cursor. With `R = (peak + lowest) / 200`, the
+range in units, the formulas below use three numbers:
 
-- **Peak height** `P`: the in-game height of the heightmap's highest point;
+- **Peak height** `P`: the in-game height of the heightmap's highest point,
+  `(1 − b) × R`: as far above the city as the scale puts it above the plane end;
 - **Water depth** `W`: how far the water surface lies below the city plane. Fixed
   at 0.062 (§4.3). It was a field while the ground decided where buildings stand;
 - **Lowest depth** `D`: on a dry map, the in-game depth of the heightmap's lowest
-  point. With water it is the depth of the sea bed, fixed at 0.26 (§4.3), and the
-  window shows no field for it.
+  point, `a × R`. With water it is the depth of the sea bed, fixed at 0.26 (§4.3).
 
 The image is first stretched so its lowest value is 0 and its highest is 1. Cursor
 positions and the formulas below are on that scale, with `t` a pixel's value:
@@ -543,9 +555,9 @@ is no vertical offset control; the band defines the plane.
 
 **Limiting the buildable area to the terrain.** By default a building may stand
 anywhere on the map (§4.3), and the game's own small buildings do: over a valley
-below the city they hang in the air. With "Limit buildable area to terrain" ticked,
+below the city they hang in the air. With "Limit build area to terrain" ticked,
 buildings may stand only on the city plane, on everything above it, and on ground no
-deeper below the plane than "Buildable depth margin", in units. It is a depth and not a distance from
+deeper below the plane than "Buildable depth margin", in metres. It is a depth and not a distance from
 the city because of slopes: a gentle one leaves a wide margin to build out over, and
 a cliff none. The margin matters, because the game refuses a large building whose
 footprint reaches past the edge of where it may stand.
@@ -763,7 +775,7 @@ Assets/<ModName>/
    instanced.
 
    `LandscapeSettings.GroundLift`, `WaterDrop` and `BedDrop` hold the three levels.
-   They are constants, not window fields. Only a dry map has a lowest depth to enter.
+   They are constants, not window fields. On a map with water the lowest depth only sets the scale.
 6. **Thumbnail**: the user's PNG if one is chosen, otherwise the preview cropped to
    1024 × 512. Imported readable, uncompressed, without mipmaps, because the ModKit
    reads it back at compile time. It serves as both the landscape thumbnail and the
@@ -1064,7 +1076,7 @@ unconfirmed), **unknown** (needs §6).
 | 5 | Below-zero rendering | Whether rivers draw correctly | v1.7.0 known issue "cut off"; example river at −1.0 | unknown | trench in calibration mod |
 | 6 | Map size and build area share | Which build area the map is sized against, and how much of the map it covers | defaults 400% and 100%: a 100-unit map that is all build area at 400%; the example is 100 units for a 50-unit area; community maps for 400% are 384–550 units | known | — |
 | 7 | Resolution `R` | Detail vs size | example 2049 over 100 u; 4097 over 400 u = 0.1 u/cell; buildings ≈ 1 u | known | — |
-| 8 | Peak height `P`, lowest depth `D` | In-game height of the heightmap's highest point and depth of its lowest; each side of the plane scales independently; quantisation step = (P + D)/32766 | example: hills to +18, river to −1; defaults 20 and 2; `D` is a field on a dry map only, and fixed with water (14b) | known | — |
+| 8 | Peak height `P`, lowest depth `D` | In-game height of the heightmap's highest point and depth of its lowest, both from the one scale in metres (§4.1); quantisation step = (P + D)/32766 | fields: peak height 4,000 m and lowest depth 0 m by default; with water `D` is fixed (14b) | known | — |
 | 9 | Plane band `a`, `b` | Which input heights become the city plane | cursors on the histogram; no default, data-dependent | known | — |
 | 9a | Knee width ("Edge softness") | Shoulder between plateau and terrain | quadratic ease out of the band, then a straight line; default 1% of the value range | design choice | eyeball in game |
 | 9b | Input smoothing | Speckle removal on real-world data | Gaussian sigma in pixels, default ≈ 1, 0 = off | design choice | red/blue specks in the preview |
@@ -1075,7 +1087,7 @@ unconfirmed), **unknown** (needs §6).
 | 13 | Default grid mesh / mountains flags | Fallback plane, procedural mountains | example disables both; always disabled, and no longer window fields | known | — |
 | 14 | Kind of water | Normal (flat, Unity's Lit shader) or custom (rippling and mirroring, our shader) | custom by default; "Also make a version with normal water" adds the normal one as a second landscape | the custom water and its mirror image are seen in the game | look at it under each weather preset |
 | 14a | Where buildings may stand | One flat sheet at city level under the whole map, not the ground itself | by default, the Night City layout (§3.7, §4.3); the ground-deciding layout and its "Build anywhere" switch are removed | seen in the game: large buildings go anywhere, and so do the small fill-in ones | — |
-| 14c | Buildable depth margin | With "Limit buildable area to terrain" on, how far below the city plane ground may lie and still be built on; the sheet has holes over the rest, and a floor at this depth under them, which is where the game draws its red crosses | off by default; 0.2 units when switched on, which on a map with water is all of the land and none of the water (§4.2) | tested in the editor; in the game (2026-12-02), holes with nothing under them changed nothing, and a floor a unit down kept buildings off but put the red crosses too low; the floor at this depth looked right on a dry map with a depth of one unit; a map with water with the limit on is not seen | a dry map with a valley: small buildings stay off the holes and fill the rest; look at what the game draws over a hole |
+| 14c | Buildable depth margin | With "Limit build area to terrain" on, how far below the city plane ground may lie and still be built on; the sheet has holes over the rest, and a floor at this depth under them, which is where the game draws its red crosses | off by default; 0.2 units when switched on, which on a map with water is all of the land and none of the water (§4.2) | tested in the editor; in the game (2026-12-02), holes with nothing under them changed nothing, and a floor a unit down kept buildings off but put the red crosses too low; the floor at this depth looked right on a dry map with a depth of one unit; a map with water with the limit on is not seen | a dry map with a valley: small buildings stay off the holes and fill the rest; look at what the game draws over a hole |
 | 14b | Drawn levels on a map with water | How far buildings are sunk into the land and into the water, and how deep the sea bed is | land 0.18, water 0.118 and sea bed −0.08 above the level buildings stand on, Night City's measured levels | land and water seen in the game; the shallow sea bed only in the editor | look at the water from above: no canyon, and a sharp coast |
 | 15 | Thumbnails | Landscape picker, mod card | 1024 × 512 PNG, readable; 800 × 450 works | known | — |
 | 16 | Ids and names | Save identity, folder name, shader bundle name | manifest Id = GUID, landscape id kebab-case, Name = folder name | known | — |
@@ -1121,7 +1133,7 @@ It is also the end-to-end smoke test for the package.
   the water and keep the second off it (§3.7). Small buildings spill onto the
   water until the player brushes them away. The layout that kept them off, the
   ground deciding, could not let a large building overlap a shore, and is gone.
-  "Limit buildable area to terrain" (§4.2) keeps them off the water altogether, at
+  "Limit build area to terrain" (§4.2) keeps them off the water altogether, at
   the price of no building reaching over a shore. A sheet that covers the land and
   only a strip of water along the shore would sit between the two; it is not built.
 - **The limit is seen in the game on one dry map only.** With a depth of one unit

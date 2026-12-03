@@ -66,6 +66,21 @@ namespace Dystopographika
             return result;
         }
 
+        /// <summary>
+        /// Where to write the labels beside the levels bar. `tops` is where each would
+        /// like its top edge, the highest label first. They are pushed apart until
+        /// none covers another, and kept between `min` and `max`.
+        /// </summary>
+        public static float[] SpreadLabels(float[] tops, float min, float max, float spacing)
+        {
+            var spread = (float[])tops.Clone();
+            for (int i = 0; i < spread.Length; i++)
+                spread[i] = Mathf.Max(spread[i], i == 0 ? min : spread[i - 1] + spacing);
+            for (int i = spread.Length - 1; i >= 0; i--)
+                spread[i] = Mathf.Min(spread[i], i == spread.Length - 1 ? max : spread[i + 1] - spacing);
+            return spread;
+        }
+
         /// <summary>How much of the map is under water, from 0 to 1: the share of it below the water cursor.</summary>
         public static float WaterFraction(Heightmap normalized, float water)
         {

@@ -14,14 +14,16 @@ namespace Dystopographika
     {
         const int PreviewSize = 512;
         const int HistogramBins = 256;
-        const int LargestSpeckSize = 5000;
+        const int LargestSpeckOnSlider = 5000;
         const float BarWidth = 64f;
-        const float BarLabelWidth = 80f;
+        const float BarLabelWidth = 140f;
         const float BuildAreaSize = LandscapeSettings.BuildAreaSize;
 
         static readonly Color WaterColour = new Color(0.35f, 0.6f, 1f);
         static readonly Color PlaneColour = new Color(0.35f, 0.85f, 0.45f);
         static readonly string[] CursorNames = { "water", "plane start", "plane end" };
+        static readonly Color ScaleColour = new Color(0.7f, 0.7f, 0.7f);
+        const float LabelSpacing = 13f;
         static readonly GUIContent[] MapSizeLabels = { new GUIContent("100%"), new GUIContent("200%"), new GUIContent("400%") };
 
         [SerializeField] LandscapeSettings settings = new LandscapeSettings();
@@ -59,7 +61,7 @@ namespace Dystopographika
         [MenuItem("Dystopographika/Make landscape")]
         public static void Open()
         {
-            GetWindow<MakeLandscapeWindow>("Make landscape").minSize = new Vector2(430f, 480f);
+            GetWindow<MakeLandscapeWindow>("Make landscape").minSize = new Vector2(490f, 480f);
         }
 
         // Unity only remembers a window's fields while the window stays open. The settings
@@ -114,7 +116,16 @@ namespace Dystopographika
             scroll = EditorGUILayout.BeginScrollView(scroll);
             DrawHeightmap();
             if (source != null) DrawPreview();
+            EditorGUI.BeginChangeCheck();
+            DrawBuildableArea();
+            DrawVerticalScale();
             DrawMapping();
+            DrawPreprocessing();
+            if (EditorGUI.EndChangeCheck())
+            {
+                previewStale = true;
+                waterWasRaised = false;
+            }
             DrawMod();
             DrawLandscape();
             DrawActions();
@@ -199,7 +210,7 @@ namespace Dystopographika
             }
             EditorGUILayout.LabelField(
                 "Blue is under water and green is the city plane."
-                + (Painted ? "" : " Drag the three cursors on the bar.")
+                + (Painted ? "" : " Drag the three cursors on the bar: their elevations are on the scale set under Vertical scale.")
                 + (shown.waterPlane ? $" Water covers {waterFraction:P0} of the map." : "")
                 + (settings.speckSize > 0 ? " Brighter green is what the speck filter filled." : "")
                 + (buildableFrom > 0f ? " Tinted red is where nothing can be built." : ""),
@@ -207,7 +218,7 @@ namespace Dystopographika
             if (showWaterNote)
                 EditorGUILayout.HelpBox(
                     "Nothing on the map was below the water cursor, so the landscape would have had no water. "
-                    + "The cursor has been moved up to Plane start: everything lower than the city is now water.",
+                    + "The water level has been moved up to Plane start: everything lower than the city is now water.",
                     MessageType.Info);
             EditorGUILayout.LabelField(
                 $"The yellow square is the {settings.mapSize}% build area, and any fainter squares inside it are the smaller map sizes. The plane covers {planeFraction:P0} of it. The Build area slider sets how much of the map it takes in.",
@@ -303,19 +314,29 @@ namespace Dystopographika
                     EditorGUI.DrawRect(new Rect(bar.x, bar.yMax - (i + 1) * binHeight, length, Mathf.Max(binHeight, 1f)), new Color(0.8f, 0.8f, 0.8f, 0.75f));
                 }
 
-                // Top cursor first, pushing each label below the one before so they never overlap.
-                if (cursorLabel == null) cursorLabel = new GUIStyle(EditorStyles.miniLabel);
-                float nextLabelTop = float.MinValue;
+                // The labels, top one first: the top of the scale, the cursors, the bottom of the scale.
+                var names = new List<string> { settings.LevelLabel("Top", 1f) };
+                var colours = new List<Color> { ScaleColour };
+                var tops = new List<float> { bar.y - 2f };
                 for (int i = cursors.Length - 1; i >= (settings.waterPlane ? LandscapeSettings.Water : LandscapeSettings.PlaneStart); i--)
                 {
                     Color colour = i == LandscapeSettings.Water ? WaterColour : PlaneColour;
                     float y = Y(cursors[i]);
                     EditorGUI.DrawRect(new Rect(bar.x - 3f, y - 1f, bar.width + 10f, 2f), colour);
+                    names.Add(settings.LevelLabel(CursorNames[i], cursors[i]));
+                    colours.Add(colour);
+                    tops.Add(y - 8f);
+                }
+                names.Add(settings.LevelLabel("Bottom", 0f));
+                colours.Add(ScaleColour);
+                tops.Add(bar.yMax - LabelSpacing);
 
-                    float labelTop = Mathf.Max(y - 8f, nextLabelTop);
-                    nextLabelTop = labelTop + 13f;
-                    cursorLabel.normal.textColor = colour;
-                    GUI.Label(new Rect(bar.xMax + 10f, labelTop, BarLabelWidth - 10f, 16f), CursorNames[i], cursorLabel);
+                if (cursorLabel == null) cursorLabel = new GUIStyle(EditorStyles.miniLabel);
+                float[] spread = Preview.SpreadLabels(tops.ToArray(), bar.y - 2f, bar.yMax - LabelSpacing, LabelSpacing);
+                for (int i = 0; i < names.Count; i++)
+                {
+                    cursorLabel.normal.textColor = colours[i];
+                    GUI.Label(new Rect(bar.xMax + 10f, spread[i], BarLabelWidth - 10f, 16f), names[i], cursorLabel);
                 }
             }
 
@@ -352,51 +373,18 @@ namespace Dystopographika
 
         static Color Faded(Color colour) => new Color(colour.r, colour.g, colour.b, 0.35f);
 
-        void DrawMapping()
+        void DrawBuildableArea()
         {
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Mapping", EditorStyles.boldLabel);
-            EditorGUI.BeginChangeCheck();
-
-            // On a painted map the picture says where the plane and the water are, and whether there is water.
-            if (!Painted)
-            {
-                CursorSlider(LandscapeSettings.PlaneEnd, settings.planeEnd, "Plane end", "Heights between plane start and plane end are flattened into the city plane.");
-                CursorSlider(LandscapeSettings.PlaneStart, settings.planeStart, "Plane start", "Heights between plane start and plane end are flattened into the city plane.");
-
-                settings.waterPlane = EditorGUILayout.Toggle(new GUIContent("Water", "Whether the map has water. Off makes a dry map: no water surface, and the water cursor is ignored."), settings.waterPlane);
-                using (new EditorGUI.DisabledScope(!settings.waterPlane))
-                    CursorSlider(LandscapeSettings.Water, settings.water, "Water level", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
-            }
-            // Outside the cursors' block: a painted map has no cursors, and has shores all the same.
-            using (new EditorGUI.DisabledScope(!shown.waterPlane))
-                settings.smoothShore = EditorGUILayout.Toggle(new GUIContent("Smooth shores", "On, the land comes down to the water in a short slope and the coast is a smooth line. It rounds corners and loses water or land a single heightmap pixel wide. Off, the shore is a cliff and the coast follows the heightmap's pixels in steps."), settings.smoothShore);
-
+            EditorGUILayout.LabelField("Buildable area", EditorStyles.boldLabel);
             settings.mapSize = EditorGUILayout.IntPopup(
-                new GUIContent("Map size", "The game's map size this landscape is made for. The game never scales a landscape, it only widens the build area, so the map is sized to fill the build area of one size. A 400% map also works at 100% and 200%, where the city sits on the middle of it. A 100% map is offered at 100% only. A 200% map can be chosen at 400% too, but will show bare ground at its edges there."),
+                new GUIContent("Map size", "The game's map size this landscape is made for. The game never scales a landscape, it only widens the build area, so the map is sized to fill the build area of one size. A 400% map also works at 100% and 200%, where the city sits on the middle of it. A 100% map is offered at 100% only. A 200% map can be chosen at 400% too, but will show bare ground at its edges there. Heights are the same at every size."),
                 settings.mapSize, MapSizeLabels, LandscapeSettings.MapSizes);
             float share = BuildAreaFraction() * 100f;
             float newShare = EditorGUILayout.Slider(new GUIContent("Build area (% of map)", "How much of the map's width the build area covers. At 100 the whole map is the build area. Lower it to leave scenery around the city: at 50 the build area is the middle half."), share, 5f, 100f);
             if (newShare != share) settings.buildAreaShare = newShare / 100f;
-            EditorGUILayout.LabelField(" ", $"In the game the map is {settings.WorldSize:0.#} units wide, and the {settings.mapSize}% build area is {settings.BuildArea:0.#}.", EditorStyles.wordWrappedMiniLabel);
-            settings.peakHeight = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height", "How far the heightmap's highest point rises above the city plane, in units. On a painted map, the height of white. A unit is about 200 m."), settings.peakHeight));
-            EditorGUILayout.LabelField(" ", $"About {LandscapeSettings.MetresText(settings.peakHeight)} above the city.", EditorStyles.wordWrappedMiniLabel);
-            // Only a dry map has one. With water, the sea bed lies at a fixed level just under it.
-            if (!shown.waterPlane)
-            {
-                settings.lowestDepth = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth", "How far the heightmap's lowest point drops below the city plane, in units. On a painted map, the depth of black. A unit is about 200 m."), settings.lowestDepth));
-                EditorGUILayout.LabelField(" ", $"About {LandscapeSettings.MetresText(settings.lowestDepth)} below the city.", EditorStyles.wordWrappedMiniLabel);
-            }
+            EditorGUILayout.LabelField(" ", $"In the game the map is {InMetres(settings.WorldSize)} wide, and the {settings.mapSize}% build area is {InMetres(settings.BuildArea)}.", EditorStyles.wordWrappedMiniLabel);
             DrawBuildingLimit();
-            settings.speckSize = EditorGUILayout.IntSlider(new GUIContent("Fill specks under (px)", "Fills small holes in the city plane without blurring anything. Any patch of water, shore or hill smaller than this many heightmap pixels, with plane all the way round it, becomes plane. The preview shows what it filled in a brighter green. 0 is off. The preview is a smaller picture, so it shows the effect only roughly for limits under about 30."), settings.speckSize, 0, LargestSpeckSize);
-            settings.smoothing = EditorGUILayout.Slider(new GUIContent("Smoothing", "Blurs the heightmap by this many pixels before mapping it. Clears specks of noise off the city plane. 0 is off."),settings.smoothing, 0f, 10f);
-            settings.knee = EditorGUILayout.Slider(new GUIContent("Edge softness", "How gently terrain leaves the city plane, as a share of the heightmap's range. 0 gives a hard crease."), settings.knee, 0f, 0.25f);
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                previewStale = true;
-                waterWasRaised = false;
-            }
         }
 
         /// <summary>
@@ -407,31 +395,93 @@ namespace Dystopographika
         {
             // The tick on the left, as the label is too long for the label column.
             settings.limitBuilding = EditorGUILayout.ToggleLeft(
-                new GUIContent("Limit buildable area to terrain", "Off, buildings can stand anywhere on the map, and the game's own small buildings will stand in the air over a valley. On, they can stand only on the city plane, on everything higher, and on ground no deeper below the city than the buildable depth margin. A large building cannot reach past the edge of that ground, so leave some margin to spare. The preview tints red what is left out."),
+                new GUIContent("Limit build area to terrain", "Off, buildings can stand anywhere on the map, and the game's own small buildings will stand in the air over a valley. On, they can stand only on the city plane, on everything higher, and on ground no deeper below the city than the buildable depth margin. A large building cannot reach past the edge of that ground, so leave some margin to spare. The preview tints red what is left out."),
                 settings.limitBuilding);
             using (new EditorGUI.DisabledScope(!settings.limitBuilding))
+            using (new EditorGUI.IndentLevelScope())
             {
-                settings.buildableDepth = Mathf.Max(0f, EditorGUILayout.FloatField(
-                    new GUIContent("Buildable depth margin", "How far below the city plane ground can lie and still be built on, in units. 0 leaves the city plane and everything above it. A unit is about 200 m. In the game, the red crosses over ground that cannot be built on are drawn this far below the city."),
-                    settings.buildableDepth));
+                settings.buildableDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(
+                    new GUIContent("Buildable depth margin (m)", "How far below the city plane ground can lie and still be built on, in metres. 0 leaves the city plane and everything above it. In the game, the red crosses over ground that cannot be built on are drawn this far below the city."),
+                    settings.buildableDepthMetres));
                 if (!showBuildingNote) return;
 
-                string note = $"About {LandscapeSettings.MetresText(settings.buildableDepth)} below the city. ";
-                if (shown.BuildableFrom <= 0f)
-                    note += "Nothing on the map lies deeper, so buildings can stand anywhere.";
-                else
-                    note += $"Buildings can stand on {buildableFraction:P0} of the {settings.mapSize}% build area.";
+                string note = shown.BuildableFrom <= 0f
+                    ? "Nothing on the map lies deeper, so buildings can stand anywhere."
+                    : $"Buildings can stand on {buildableFraction:P0} of the {settings.mapSize}% build area.";
                 // With water the ground does not go down evenly, and most depths come to the same thing.
                 if (shown.waterPlane)
-                    note += $" On a map with water the land lies within {LandscapeSettings.MetresText(shown.WaterDrop)} of the city and the sea bed {LandscapeSettings.MetresText(shown.BedDrop)} under it, with nothing in between: any depth between the two keeps buildings off the water and on all of the land.";
+                    note += $" On a map with water the land lies within {InMetres(shown.WaterDrop)} of the city and the sea bed {InMetres(shown.BedDrop)} under it, with nothing in between: any depth between the two keeps buildings off the water and on all of the land.";
                 EditorGUILayout.LabelField(" ", note, EditorStyles.wordWrappedMiniLabel);
             }
         }
 
+        /// <summary>A length in the game's units, written in metres.</summary>
+        static string InMetres(float units) => LandscapeSettings.MetresText(LandscapeSettings.Metres(units));
+
+        void DrawVerticalScale()
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Vertical scale", EditorStyles.boldLabel);
+            settings.peakHeightMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Peak height (m)", "The elevation of the heightmap's highest point, in metres. With the lowest depth it sets the scale of the whole map: the land comes out true to it, as far above or below the city as its elevation is from the plane's. Changing it leaves the plane and the water on the same ground, and their elevations change with it."), settings.peakHeightMetres));
+            settings.lowestDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Lowest depth (m)", "How far below 0 m the heightmap's lowest point lies, in metres. 0 if the lowest point is sea level. On a map with water it only sets the scale: the water and the sea bed lie at fixed levels just under the city."), settings.lowestDepthMetres));
+
+            string note = $"In the game the highest point stands {InMetres(shown.PeakRise)} above the city";
+            note += shown.waterPlane
+                ? $". The water lies {InMetres(shown.WaterDrop)} under the city and the sea bed {InMetres(shown.BedDrop)}, whatever the scale."
+                : $", and the lowest lies {InMetres(shown.BedDrop)} below it.";
+            if (Painted) note += " A painted map has no cursors: its heights go by where Plane start and Plane end were last set for a heightmap.";
+            EditorGUILayout.LabelField(" ", note, EditorStyles.wordWrappedMiniLabel);
+        }
+
+        void DrawMapping()
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Mapping", EditorStyles.boldLabel);
+
+            // On a painted map the picture says where the plane and the water are, and whether there is water.
+            if (!Painted)
+            {
+                CursorSlider(LandscapeSettings.PlaneStart, settings.planeStart, "Plane start (m)", "Heights between plane start and plane end are flattened into the city plane.");
+                CursorSlider(LandscapeSettings.PlaneEnd, settings.planeEnd, "Plane end (m)", "Heights between plane start and plane end are flattened into the city plane.");
+                settings.waterPlane = EditorGUILayout.Toggle(new GUIContent("Water", "Whether the map has water. Off makes a dry map: no water surface, and the water level is ignored."), settings.waterPlane);
+            }
+            using (new EditorGUI.IndentLevelScope(Painted ? 0 : 1))
+            {
+                if (!Painted)
+                    using (new EditorGUI.DisabledScope(!settings.waterPlane))
+                        CursorSlider(LandscapeSettings.Water, settings.water, "Water level (m)", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
+                // A painted map has no cursors, and has shores all the same.
+                using (new EditorGUI.DisabledScope(!shown.waterPlane))
+                    settings.smoothShore = EditorGUILayout.Toggle(new GUIContent("Smooth shores", "On, the land comes down to the water in a short slope and the coast is a smooth line. It rounds corners and loses water or land a single heightmap pixel wide. Off, the shore is a cliff and the coast follows the heightmap's pixels in steps."), settings.smoothShore);
+            }
+        }
+
+        void DrawPreprocessing()
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Preprocessing", EditorStyles.boldLabel);
+            settings.smoothing = EditorGUILayout.Slider(new GUIContent("Smoothing", "Blurs the heightmap by this many pixels before mapping it. Clears specks of noise off the city plane. 0 is off."), settings.smoothing, 0f, 10f);
+            DrawSpeckSize();
+            settings.knee = EditorGUILayout.Slider(new GUIContent("Edge softness", "How gently terrain leaves the city plane, as a share of the heightmap's range. 0 gives a hard crease."), settings.knee, 0f, 0.25f);
+        }
+
+        /// <summary>A slider with a number box, like Unity's own, but the box takes numbers past the slider's end.</summary>
+        void DrawSpeckSize()
+        {
+            Rect row = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("Fill specks under (px)", "Fills small holes in the city plane without blurring anything. Any patch of water, shore or hill smaller than this many heightmap pixels, with plane all the way round it, becomes plane. The preview shows what it filled in a brighter green. 0 is off. The slider stops at " + LargestSpeckOnSlider + ", and the box takes any size. The preview is a smaller picture, so it shows the effect only roughly for limits under about 30."));
+            float box = EditorGUIUtility.fieldWidth;
+            int onSlider = Mathf.Min(settings.speckSize, LargestSpeckOnSlider);
+            int slid = Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(row.x, row.y, row.width - box - 5f, row.height), onSlider, 0f, LargestSpeckOnSlider));
+            if (slid != onSlider) settings.speckSize = slid;
+            settings.speckSize = Mathf.Max(0, EditorGUI.IntField(new Rect(row.xMax - box, row.y, box, row.height), settings.speckSize));
+        }
+
+        /// <summary>A cursor as its elevation in metres, on the scale that the peak height and the lowest depth set.</summary>
         void CursorSlider(int cursor, float value, string label, string tooltip)
         {
-            float changed = EditorGUILayout.Slider(new GUIContent(label, tooltip + " 0 is the heightmap's lowest point, 1 its highest."), value, 0f, 1f);
-            if (changed != value) settings.MoveCursor(cursor, changed);
+            float metres = settings.Elevation(value);
+            float changed = EditorGUILayout.Slider(new GUIContent(label, tooltip + " An elevation in metres, between the heightmap's lowest point and its highest."), metres, settings.Elevation(0f), settings.Elevation(1f));
+            if (changed != metres) settings.MoveCursor(cursor, settings.ValueAt(changed));
         }
 
         void DrawMod()
