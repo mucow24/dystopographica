@@ -28,7 +28,7 @@ namespace Dystopographika.Tests
             {
                 modName = ModName, author = "Tester", landscapeName = "Test Coast", waterPlane = water,
                 water = 0.1f, planeStart = 0.4f, planeEnd = 0.6f,
-                mapSize = 100, buildAreaShare = 1f, peakHeight = 10f, smoothing = 0f, knee = 0f,
+                mapSize = 100, buildAreaShare = 1f, peakHeightMetres = 2000f, smoothing = 0f, knee = 0f,
                 limitBuilding = limitBuilding,
             }, new Heightmap(size, size, values));
         }

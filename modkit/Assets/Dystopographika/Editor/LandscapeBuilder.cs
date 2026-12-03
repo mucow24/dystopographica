@@ -71,7 +71,7 @@ namespace Dystopographika
             string folder = settings.Folder;
             Heightmap normalized = source.Normalized();
             Heightmap terrainMap = WithoutSpecks(TerrainMap(normalized, settings.smoothing), normalized.Width, settings);
-            TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.peakHeight, settings.BedDrop, settings.smoothShore);
+            TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.PeakRise, settings.BedDrop, settings.smoothShore);
             TerrainData terrainData = WriteTerrainData(folder + "/Terrain Data.asset", shape, settings.WorldSize, FindOrCreateTerrainLayer(folder));
             Material terrainMaterial = WriteTerrainMaterial(folder + "/Terrain.mat");
 

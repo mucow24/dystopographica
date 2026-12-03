@@ -19,7 +19,7 @@ namespace Dystopographika.Tests
         {
             modName = ModName, author = "Tester", version = 3, minorVersion = 2, landscapeName = "Test Valley",
             water = 0.1f, planeStart = 0.4f, planeEnd = 0.6f,
-            mapSize = 100, buildAreaShare = 0.25f, peakHeight = 10f, lowestDepth = 2f, smoothing = 0f, knee = 0f,
+            mapSize = 100, buildAreaShare = 0.25f, peakHeightMetres = 2000f, lowestDepthMetres = 400f, smoothing = 0f, knee = 0f,
         };
 
         // A map with water is in the first file. The second is the same map with normal
@@ -375,8 +375,8 @@ namespace Dystopographika.Tests
         // The price of the sheet under the whole map: the game's own small buildings
         // stand in the air over a valley. With building limited, the sheet has holes
         // wherever the ground lies deeper below the city than the buildable depth. The
-        // ramp falls two units from the plane's edge (value 0.4) to the west edge, so a
-        // depth of one unit is the value 0.2: the sheet starts at the first whole cell
+        // ramp falls two units (400 m) from the plane's edge (value 0.4) to the west
+        // edge, so a depth of one unit (200 m) is the value 0.2: the sheet starts at the first whole cell
         // east of that, at column 7 of 32, which is x = -56.25.
         //
         // A hole alone does nothing. Seen in the game (2026-12-02): where a landscape
@@ -392,7 +392,7 @@ namespace Dystopographika.Tests
             LandscapeSettings settings = Settings();
             settings.waterPlane = false;
             settings.limitBuilding = true;
-            settings.buildableDepth = 1f;
+            settings.buildableDepthMetres = 200f;
 
             LandscapeBuilder.Make(settings, Ramp());
 
@@ -431,7 +431,7 @@ namespace Dystopographika.Tests
             settings.waterPlane = false;
             settings.limitBuilding = true;
             // All but the bottom of the valley: the sheet starts at column 1, x = -93.75.
-            settings.buildableDepth = 1.9f;
+            settings.buildableDepthMetres = 380f;
 
             LandscapeBuilder.Make(settings, Ramp());
 
@@ -459,7 +459,7 @@ namespace Dystopographika.Tests
             LandscapeSettings settings = Settings();
             settings.waterPlane = false;
             settings.limitBuilding = true;
-            settings.buildableDepth = 0f;
+            settings.buildableDepthMetres = 0f;
 
             LandscapeBuilder.Make(settings, Ramp());
 
@@ -517,20 +517,20 @@ namespace Dystopographika.Tests
             LandscapeSettings settings = Settings();
             settings.waterPlane = false;
             settings.limitBuilding = true;
-            settings.buildableDepth = 1f;
+            settings.buildableDepthMetres = 200f;
             LandscapeBuilder.Make(settings, Ramp());
             Assert.IsNotNull(Load<TerrainData>("Buildable Ground.asset"));
             Assert.IsInstanceOf<TerrainCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>());
             Assert.AreNotSame(Load<TerrainData>("Terrain Data.asset"), Load<TerrainData>("Buildable Ground.asset"));
             Assert.IsNotNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"));
 
-            settings.buildableDepth = 2f;
+            settings.buildableDepthMetres = 400f;
             LandscapeBuilder.Make(settings, Ramp());
             Assert.IsNull(Load<TerrainData>("Buildable Ground.asset"), "as deep as the map goes");
             Assert.IsInstanceOf<BoxCollider>(Load<GameObject>(Plain).transform.Find("Buildable Plane").GetComponent<Collider>(), "the one flat sheet again");
             Assert.IsNull(Load<GameObject>(Plain).transform.Find("Off Limits Floor"), "and no floor under it");
 
-            settings.buildableDepth = 1f;
+            settings.buildableDepthMetres = 200f;
             LandscapeBuilder.Make(settings, Ramp());
             settings.limitBuilding = false;
             LandscapeBuilder.Make(settings, Ramp());
@@ -658,7 +658,7 @@ namespace Dystopographika.Tests
 
             LandscapeSettings changed = Settings();
             changed.landscapeName = "Renamed";
-            changed.peakHeight = 30f;
+            changed.peakHeightMetres = 6000f;
             LandscapeBuilder.Make(changed, Ramp());
 
             Assert.AreEqual(manifestId, Load<ModContentManifest>("Manifest.asset").Id);
@@ -746,12 +746,12 @@ namespace Dystopographika.Tests
             LandscapeBuilder.Make(settings, Ramp());
             PutThePresetBackUnderTheOldSpelling();
 
-            settings.peakHeight = 20f;
+            settings.peakHeightMetres = 4100f;
             LandscapeBuilder.Make(settings, Ramp());
 
             Assert.IsFalse(Directory.Exists(OldPresetFolder), "the old folder is gone");
             Assert.AreEqual(Folder + "/Dystopographika~", settings.PresetFolder);
-            Assert.AreEqual(20f, LandscapeSettings.Load(ModName).peakHeight);
+            Assert.AreEqual(4100f, LandscapeSettings.Load(ModName).peakHeightMetres);
         }
 
         [Test]

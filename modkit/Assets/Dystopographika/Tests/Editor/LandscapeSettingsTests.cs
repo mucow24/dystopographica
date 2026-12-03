@@ -143,7 +143,7 @@ namespace Dystopographika.Tests
             LandscapeSettings settings = LandscapeSettings.FromJson(
                 "{\"water\": 0.2, \"peakHeight\": 33.0, \"buildAnywhere\": false, \"waterDepth\": 0.7, \"hideDefaultGrid\": false, \"hideDefaultLandscape\": false}");
 
-            Assert.AreEqual(33f, settings.peakHeight);
+            Assert.AreEqual(33f, settings.PeakRise, 1e-4f, "the peak stands as high above the city as it did");
             Assert.AreEqual(0.18f, settings.GroundLift, 1e-6f, "buildings stand anywhere, at Night City's levels");
             Assert.AreEqual(0.118f, settings.GroundLift - settings.WaterDrop, 1e-6f);
             Assert.AreEqual(new[] { WaterKind.Custom }, settings.Landscapes(), "and the map gets our own water, like any other");
@@ -167,7 +167,7 @@ namespace Dystopographika.Tests
 
             // The sea bed lies just under the water, as Night City's does. Two units
             // down, seen from above, the water looked like a canyon.
-            settings.lowestDepth = 2f;
+            settings.lowestDepthMetres = 400f;
             Assert.AreEqual(-0.08f, settings.GroundLift - settings.BedDrop, 1e-6f, "the sea bed, whatever the lowest depth says: that is for dry maps");
             Assert.AreEqual(-settings.BedDrop, settings.Curve().Evaluate(0.1f), 1e-5f);
         }
@@ -175,10 +175,74 @@ namespace Dystopographika.Tests
         [Test]
         public void ADryMap_LeavesTheLandWhereBuildingsStand()
         {
-            var settings = new LandscapeSettings { waterPlane = false, lowestDepth = 3f };
+            var settings = new LandscapeSettings { waterPlane = false };
 
             Assert.AreEqual(0f, settings.GroundLift, "with no water to stand in, sinking the buildings gains nothing");
-            Assert.AreEqual(3f, settings.BedDrop, "and its valleys are as deep as the lowest depth says");
+        }
+
+        // The two heights are typed in metres, each measured from the city plane, and
+        // each side of the plane is scaled to its own. A unit is 200 m.
+        [Test]
+        public void ThePeakHeightAndTheLowestDepth_AreMetresAboveAndBelowTheCity()
+        {
+            var settings = new LandscapeSettings
+            {
+                waterPlane = false, planeStart = 0.4f, planeEnd = 0.6f, knee = 0f, peakHeightMetres = 4000f, lowestDepthMetres = 600f,
+            };
+
+            Assert.AreEqual(20f, settings.PeakRise, 1e-4f);
+            Assert.AreEqual(3f, settings.BedDrop, 1e-4f, "a dry map's valleys are as deep as the lowest depth says");
+            Assert.AreEqual(20f, settings.Curve().Evaluate(1f), 1e-4f);
+            Assert.AreEqual(10f, settings.Curve().Evaluate(0.8f), 1e-4f);
+            Assert.AreEqual(0f, settings.Curve().Evaluate(0.5f));
+            Assert.AreEqual(-3f, settings.Curve().Evaluate(0f), 1e-4f);
+
+            // Moving a cursor changes the slopes, never where the extremes land.
+            settings.planeEnd = 0.9f;
+            Assert.AreEqual(20f, settings.Curve().Evaluate(1f), 1e-4f);
+        }
+
+        [Test]
+        public void Defaults_AreTheHeightsTheToolAlwaysStartedWith()
+        {
+            var settings = new LandscapeSettings();
+
+            Assert.AreEqual(4000f, settings.peakHeightMetres, "20 units");
+            Assert.AreEqual(400f, settings.lowestDepthMetres, "2 units");
+            Assert.AreEqual(40f, settings.buildableDepthMetres, "0.2 units");
+        }
+
+        // A metre is a metre at every map size: only the width of the map changes.
+        [TestCase(100)]
+        [TestCase(200)]
+        [TestCase(400)]
+        public void Heights_AreTheSameAtEveryMapSize(int mapSize)
+        {
+            var settings = new LandscapeSettings { waterPlane = false, peakHeightMetres = 2000f, lowestDepthMetres = 400f, mapSize = mapSize };
+
+            Assert.AreEqual(10f, settings.PeakRise, 1e-4f);
+            Assert.AreEqual(2f, settings.BedDrop, 1e-4f);
+        }
+
+        // Presets from before the heights were typed in metres gave them in units.
+        // They make the same map as they did.
+        [Test]
+        public void APresetInUnits_IsReadInMetres()
+        {
+            LandscapeSettings settings = LandscapeSettings.FromJson(
+                "{\"waterPlane\": false, \"peakHeight\": 20.0, \"lowestDepth\": 2.5, \"buildableDepth\": 0.7}");
+
+            Assert.AreEqual(4000f, settings.peakHeightMetres, 1e-2f);
+            Assert.AreEqual(500f, settings.lowestDepthMetres, 1e-3f);
+            Assert.AreEqual(140f, settings.buildableDepthMetres, 1e-3f);
+            Assert.AreEqual(20f, settings.PeakRise, 1e-4f);
+            Assert.AreEqual(2.5f, settings.BedDrop, 1e-4f);
+            foreach (string gone in new[] { "\"peakHeight\"", "\"lowestDepth\"", "\"buildableDepth\"" })
+                StringAssert.DoesNotContain(gone, settings.ToJson());
+
+            LandscapeSettings again = LandscapeSettings.FromJson(settings.ToJson());
+            Assert.AreEqual(4000f, again.peakHeightMetres, 1e-2f, "and a preset in metres is read as it stands");
+            Assert.AreEqual(500f, again.lowestDepthMetres, 1e-3f);
         }
 
         // The game never scales a landscape, it only widens the build area. So the mod
@@ -248,14 +312,15 @@ namespace Dystopographika.Tests
             Assert.AreEqual(expected, LandscapeSettings.Metres(new LandscapeSettings { mapSize = mapSize }.BuildArea), 0.01f);
         }
 
-        // What the window shows beside a height typed in units.
-        [TestCase(20f, "4,000 m")]
-        [TestCase(2f, "400 m")]
-        [TestCase(0.062f, "12 m")]
+        [TestCase(4000f, "4,000 m")]
+        [TestCase(400f, "400 m")]
+        [TestCase(12.4f, "12 m")]
         [TestCase(0f, "0 m")]
-        public void MetresText_IsTheHeightInWholeMetres(float units, string expected)
+        [TestCase(-400f, "-400 m")]
+        [TestCase(-0.2f, "0 m", Description = "never minus nothing")]
+        public void MetresText_IsTheHeightInWholeMetres(float metres, string expected)
         {
-            Assert.AreEqual(expected, LandscapeSettings.MetresText(units));
+            Assert.AreEqual(expected, LandscapeSettings.MetresText(metres));
         }
 
         // A computer set to German writes four thousand as "4.000", which reads as four.
@@ -264,7 +329,7 @@ namespace Dystopographika.Tests
         {
             var before = System.Globalization.CultureInfo.CurrentCulture;
             System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
-            try { Assert.AreEqual("4,000 m", LandscapeSettings.MetresText(20f)); }
+            try { Assert.AreEqual("4,000 m", LandscapeSettings.MetresText(4000f)); }
             finally { System.Globalization.CultureInfo.CurrentCulture = before; }
         }
 
@@ -351,7 +416,7 @@ namespace Dystopographika.Tests
         {
             LandscapeSettings settings = Settings();
             settings.knee = 0f;
-            settings.lowestDepth = 2f;
+            settings.lowestDepthMetres = 400f;
 
             Assert.AreEqual(-0.062f, settings.Curve().Evaluate(settings.water), 1e-5f, "the water lies 0.062 under the land");
 
@@ -375,7 +440,7 @@ namespace Dystopographika.Tests
         public void Problems_NoLowestDepthIsOne()
         {
             LandscapeSettings settings = Settings();
-            settings.lowestDepth = 0f;
+            settings.lowestDepthMetres = 0f;
             Assert.IsEmpty(settings.Problems(Square));
 
             settings.waterPlane = false;
@@ -426,12 +491,12 @@ namespace Dystopographika.Tests
         public void Json_RoundTrips()
         {
             LandscapeSettings settings = Settings();
-            settings.peakHeight = 33f;
+            settings.peakHeightMetres = 3300f;
             settings.heightmapPath = "C:/maps/miami.png";
 
             LandscapeSettings copy = LandscapeSettings.FromJson(settings.ToJson());
 
-            Assert.AreEqual(33f, copy.peakHeight);
+            Assert.AreEqual(3300f, copy.peakHeightMetres);
             Assert.AreEqual("C:/maps/miami.png", copy.heightmapPath);
             Assert.AreEqual(settings.ToJson(), copy.ToJson());
         }
@@ -461,7 +526,7 @@ namespace Dystopographika.Tests
             settings.water = 0.05f;
             settings.planeStart = 0.1f;
             settings.planeEnd = 0.9f;
-            settings.peakHeight = 33f;
+            settings.peakHeightMetres = 3300f;
             var painted = new Heightmap(1, 1, new[] { 0.5f }, painted: true, paintedWater: true);
 
             LandscapeSettings used = settings.For(painted);
@@ -469,7 +534,7 @@ namespace Dystopographika.Tests
             Assert.AreEqual(PaintedMap.Water, used.water);
             Assert.AreEqual(PaintedMap.PlaneStart, used.planeStart);
             Assert.AreEqual(PaintedMap.PlaneEnd, used.planeEnd);
-            Assert.AreEqual(33f, used.peakHeight, "everything else is kept");
+            Assert.AreEqual(3300f, used.peakHeightMetres, "everything else is kept");
             Assert.AreEqual(0.1f, settings.planeStart, "and the settings themselves are untouched, for the next heightmap");
         }
 
@@ -505,10 +570,10 @@ namespace Dystopographika.Tests
             Assert.AreEqual(0f, new LandscapeSettings().BuildableFrom, "the whole map");
             Assert.IsFalse(LandscapeSettings.FromJson("{\"modName\": \"Made before the setting\"}").limitBuilding, "a preset saved before the setting existed");
 
-            var limited = new LandscapeSettings { limitBuilding = true, buildableDepth = 0.7f };
+            var limited = new LandscapeSettings { limitBuilding = true, buildableDepthMetres = 140f };
             LandscapeSettings copy = LandscapeSettings.FromJson(limited.ToJson());
             Assert.IsTrue(copy.limitBuilding);
-            Assert.AreEqual(0.7f, copy.buildableDepth);
+            Assert.AreEqual(140f, copy.buildableDepthMetres);
         }
 
         [Test]
@@ -516,22 +581,22 @@ namespace Dystopographika.Tests
         {
             var settings = new LandscapeSettings
             {
-                waterPlane = false, planeStart = 0.4f, planeEnd = 0.6f, lowestDepth = 2f, knee = 0f,
-                limitBuilding = true, buildableDepth = 1f,
+                waterPlane = false, planeStart = 0.4f, planeEnd = 0.6f, lowestDepthMetres = 400f, knee = 0f,
+                limitBuilding = true, buildableDepthMetres = 200f,
             };
 
             Assert.AreEqual(0.2f, settings.BuildableFrom, 1e-5f, "halfway down to the lowest depth");
 
-            settings.buildableDepth = 2f;
+            settings.buildableDepthMetres = 400f;
             Assert.AreEqual(0f, settings.BuildableFrom, "as deep as the map goes: the whole map again");
 
-            settings.buildableDepth = 1f;
+            settings.buildableDepthMetres = 200f;
             settings.limitBuilding = false;
             Assert.AreEqual(0f, settings.BuildableFrom, "and the depth says nothing while the limit is off");
         }
 
-        // On a map with water the land lies within 0.062 of the city plane and the sea
-        // bed 0.26 under it, with nothing in between. So most depths come to the same
+        // On a map with water the land lies within 0.062 units (12 m) of the city plane
+        // and the sea bed 0.26 (52 m) under it, with nothing in between. So most depths come to the same
         // thing: all of the land and none of the water.
         [Test]
         public void BuildableFrom_OnAMapWithWater_IsTheShoreline_ForAnyDepthBetweenTheWaterAndTheBed()
@@ -540,10 +605,10 @@ namespace Dystopographika.Tests
 
             Assert.AreEqual(0.2f, settings.BuildableFrom, "the depth it starts with keeps buildings off the water");
 
-            settings.buildableDepth = 0.031f;
+            settings.buildableDepthMetres = 6.2f;
             Assert.AreEqual(0.3f, settings.BuildableFrom, 1e-4f, "less than the water's depth: halfway down the shore");
 
-            settings.buildableDepth = 0.3f;
+            settings.buildableDepthMetres = 60f;
             Assert.AreEqual(0f, settings.BuildableFrom, "deeper than the sea bed: the whole map");
         }
 

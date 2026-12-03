@@ -42,9 +42,12 @@ namespace Dystopographika
 
         public static float Metres(float units) => units * MetresPerUnit;
 
-        /// <summary>A height in units as whole metres, written the same on every computer: "4,000 m".</summary>
-        public static string MetresText(float units) =>
-            Metres(units).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m";
+        public static float Units(float metres) => metres / MetresPerUnit;
+
+        /// <summary>A height as whole metres, written the same on every computer: "4,000 m".</summary>
+        public static string MetresText(float metres) =>
+            // Adding zero turns the "-0" that a small depth rounds to into "0".
+            (Mathf.Round(metres) + 0f).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " m";
 
         /// <summary>The map sizes the game offers, as percentages.</summary>
         public static readonly int[] MapSizes = { 100, 200, 400 };
@@ -64,10 +67,10 @@ namespace Dystopographika
         public int mapSize = 400;
         public float buildAreaShare = 1f;
 
-        // World units, measured up and down from the city plane. The lowest depth shapes
-        // a dry map only: with water, the sea bed lies at a fixed level. See BedDrop.
-        public float peakHeight = 20f;
-        public float lowestDepth = 2f;
+        // Metres, measured up and down from the city plane. The lowest depth shapes a
+        // dry map only: with water, the sea bed lies at a fixed level. See BedDrop.
+        public float peakHeightMetres = 4000f;
+        public float lowestDepthMetres = 400f;
 
         public float smoothing = 1f;
         public int speckSize;
@@ -81,10 +84,10 @@ namespace Dystopographika
 
         // Off: buildings may stand anywhere on the map. On: only on the city plane, on
         // everything above it, and on ground no more than the buildable depth below
-        // it, in units. That keeps the game's own small buildings from standing in
+        // it, in metres. That keeps the game's own small buildings from standing in
         // the air over a valley. See BuildableGround.
         public bool limitBuilding;
-        public float buildableDepth = 0.2f;
+        public float buildableDepthMetres = 40f;
 
         // A map with water is one landscape, with our own rippling, mirroring water.
         // On: the mod also holds the same map with flat, still water, and the player picks.
@@ -126,7 +129,10 @@ namespace Dystopographika
         /// to be deep, and a deep one made the water look like a canyon from above. On
         /// a dry map this is the heightmap's lowest point, at the lowest depth.
         /// </summary>
-        public float BedDrop => waterPlane ? NightCityGround - NightCitySeaBed : lowestDepth;
+        public float BedDrop => waterPlane ? NightCityGround - NightCitySeaBed : Units(lowestDepthMetres);
+
+        /// <summary>How far above the city plane the heightmap's highest point stands, in units.</summary>
+        public float PeakRise => Units(peakHeightMetres);
 
         public string Folder => "Assets/" + modName;
 
@@ -223,14 +229,14 @@ namespace Dystopographika
         }
 
         public HeightCurve Curve() =>
-            new HeightCurve(planeStart, planeEnd, peakHeight, BedDrop, knee, water, waterPlane ? WaterDrop : 0f);
+            new HeightCurve(planeStart, planeEnd, PeakRise, BedDrop, knee, water, waterPlane ? WaterDrop : 0f);
 
         /// <summary>
         /// The heightmap value from which buildings may stand: ground at or above it is
         /// within the buildable depth of the city plane. Zero when they may stand
         /// anywhere, which is also what a depth as deep as the map comes to.
         /// </summary>
-        public float BuildableFrom => limitBuilding ? Curve().LowestValueWithin(buildableDepth) : 0f;
+        public float BuildableFrom => limitBuilding ? Curve().LowestValueWithin(Units(buildableDepthMetres)) : 0f;
 
         /// <summary>The nearest to city level the floor under ground that is off limits comes, in units (10 m).</summary>
         public const float LeastFloorDepth = 0.05f;
@@ -245,7 +251,7 @@ namespace Dystopographika
         /// how far down building goes. The floor cannot be at city level itself, so
         /// with no depth to speak of it stays a little under.
         /// </summary>
-        public float OffLimitsFloorDepth => Mathf.Max(buildableDepth, LeastFloorDepth);
+        public float OffLimitsFloorDepth => Mathf.Max(Units(buildableDepthMetres), LeastFloorDepth);
 
         /// <summary>
         /// Moves one cursor towards `value`. Cursors never cross. The plane start is the
@@ -328,7 +334,26 @@ namespace Dystopographika
 
         public string ToJson() => JsonUtility.ToJson(this, true);
 
-        public static LandscapeSettings FromJson(string json) => JsonUtility.FromJson<LandscapeSettings>(json);
+        public static LandscapeSettings FromJson(string json)
+        {
+            LandscapeSettings settings = JsonUtility.FromJson<LandscapeSettings>(json);
+            JsonUtility.FromJson<InUnits>(json).MoveTo(settings);
+            return settings;
+        }
+
+        /// <summary>The heights of a preset from before they were typed in metres: in units.</summary>
+        [Serializable]
+        class InUnits
+        {
+            public float peakHeight = -1f, lowestDepth = -1f, buildableDepth = -1f;
+
+            public void MoveTo(LandscapeSettings settings)
+            {
+                if (peakHeight >= 0f) settings.peakHeightMetres = Metres(peakHeight);
+                if (lowestDepth >= 0f) settings.lowestDepthMetres = Metres(lowestDepth);
+                if (buildableDepth >= 0f) settings.buildableDepthMetres = Metres(buildableDepth);
+            }
+        }
 
         public void Save()
         {

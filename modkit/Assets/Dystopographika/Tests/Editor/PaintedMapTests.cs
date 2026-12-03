@@ -8,7 +8,7 @@ namespace Dystopographika.Tests
 
         static LandscapeSettings Settings() => new LandscapeSettings
         {
-            water = 0.3f, planeStart = 0.5f, planeEnd = 0.7f, peakHeight = 20f, lowestDepth = 4f, knee = 0f, smoothing = 0f,
+            water = 0.3f, planeStart = 0.5f, planeEnd = 0.7f, peakHeightMetres = 4000f, lowestDepthMetres = 800f, knee = 0f, smoothing = 0f,
         };
 
         static Heightmap Row(params float[] values) => new Heightmap(values.Length, 1, values);

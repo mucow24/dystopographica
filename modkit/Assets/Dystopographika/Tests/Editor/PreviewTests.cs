@@ -163,5 +163,21 @@ namespace Dystopographika.Tests
             Assert.AreEqual(3 / 16f, Preview.PlaneFraction(map, PlaneStart, PlaneEnd, 1f), 1e-6f);
             Assert.AreEqual(3 / 16f, Preview.PlaneFraction(map, PlaneStart, PlaneEnd, 4f), 1e-6f);
         }
+
+        // The labels beside the levels bar, top one first. Each wants to stand by its
+        // level, but none may cover another or leave the bar.
+        [Test]
+        public void SpreadLabels_LeavesLabelsThatHaveRoomWhereTheyAre()
+        {
+            Assert.AreEqual(new[] { 0f, 40f, 100f }, Preview.SpreadLabels(new[] { 0f, 40f, 100f }, 0f, 100f, 13f));
+        }
+
+        [Test]
+        public void SpreadLabels_PushesCrowdedLabelsApart_DownFromTheTopAndUpFromTheBottom()
+        {
+            Assert.AreEqual(new[] { 0f, 13f, 26f, 100f }, Preview.SpreadLabels(new[] { 0f, 2f, 3f, 100f }, 0f, 100f, 13f), "crowded at the top");
+            Assert.AreEqual(new[] { 0f, 74f, 87f, 100f }, Preview.SpreadLabels(new[] { 0f, 98f, 99f, 100f }, 0f, 100f, 13f), "crowded at the bottom");
+            Assert.AreEqual(new[] { 0f, 87f, 100f }, Preview.SpreadLabels(new[] { -20f, 130f, 140f }, 0f, 100f, 13f), "and none leaves the bar");
+        }
     }
 }
