@@ -12,12 +12,10 @@ namespace Dystopographika
     /// </summary>
     public class MakeLandscapeWindow : EditorWindow
     {
-        const int PreviewSize = 512;
         const int HistogramBins = 256;
         const int LargestSpeckOnSlider = 5000;
         const float BarWidth = 64f;
         const float BarLabelWidth = 110f;
-        const float BuildAreaSize = LandscapeSettings.BuildAreaSize;
 
         static readonly Color WaterColour = new Color(0.35f, 0.6f, 1f);
         static readonly Color PlaneColour = new Color(0.35f, 0.85f, 0.45f);
@@ -43,6 +41,7 @@ namespace Dystopographika
         [NonSerialized] int[] histogram;
         [NonSerialized] Heightmap previewMap;
         [NonSerialized] float previewSmoothing;
+        [NonSerialized] (float, float, float) previewDivision;
         [NonSerialized] Texture2D previewTexture;
         [NonSerialized] bool previewStale;
         [NonSerialized] float planeFraction;
@@ -100,11 +99,11 @@ namespace Dystopographika
             if (Event.current.type == EventType.Layout || problems == null)
             {
                 LoadHeightmap();
-                shown = settings.For(source);
+                shown = settings;
                 problems = settings.Problems(source);
                 // Only while nothing is being dragged or typed, so a cursor never jumps out from under the pointer.
                 bool atRest = GUIUtility.hotControl == 0 && !EditorGUIUtility.editingTextField;
-                if (atRest && source != null && !Painted && previewTexture != null && !previewStale && settings.RaiseWaterOutOfTheDry(waterFraction))
+                if (atRest && source != null && previewTexture != null && !previewStale && settings.RaiseWaterOutOfTheDry(waterFraction))
                 {
                     previewStale = true;
                     waterWasRaised = true;
@@ -159,6 +158,8 @@ namespace Dystopographika
             loadedTime = time;
             source = null;
             previewMap = null;
+            // What was last painted, and counted as under water, is another map's.
+            previewStale = true;
             heightmapNote = "";
             heightmapFailed = false;
             if (loadedPath == "") return;
@@ -174,12 +175,14 @@ namespace Dystopographika
                 histogram = Histogram.Compute(source, HistogramBins);
                 heightmapNote = $"{raw.Width} x {raw.Height} pixels, {bits}-bit.";
                 if (raw.IsPainted)
-                    heightmapNote += " A painted map: blue is water, green is the city plane, and grey is everything else. "
-                        + "Mid-grey is level with the city, lighter is higher, up to the peak at white, and darker is lower. "
-                        + "The picture says what is water and plane, so there are no cursors to set.";
+                    heightmapNote += " A painted map: how light a pixel is gives its height, as on any heightmap. "
+                        + "What is tinted green is city plane and what is tinted blue is under water, whatever its height. "
+                        + "The cursors divide the rest.";
+                if (raw.LooksLegacy)
+                    heightmapNote += " This looks like a painted map from an earlier version, in which grey was measured from the city plane. "
+                        + "Press \"Convert an old painted map\" below, or it will come out wrong.";
                 if (resolution != raw.Width) heightmapNote += $" The terrain will be resampled to {resolution} x {resolution}.";
-                if (bits == 8 && raw.IsPainted) heightmapNote += " An 8-bit file has few shades of grey, so slopes can come out terraced. Keep it 16-bit if your image editor can.";
-                else if (bits == 8) heightmapNote += " An 8-bit file has only 256 height levels, so flat land can come out terraced. Use a 16-bit PNG if you can.";
+                if (bits == 8) heightmapNote += " An 8-bit file has only 256 height levels, so flat land can come out terraced. Use a 16-bit PNG if you can.";
             }
             catch (Exception e)
             {
@@ -190,27 +193,30 @@ namespace Dystopographika
 
         void DrawPreview()
         {
-            if (previewMap == null || previewSmoothing != settings.smoothing)
+            // A painted map's marks are laid over it before it is smoothed, and where they put a pixel goes by the cursors.
+            var division = Painted ? (settings.Waterline, settings.planeStart, settings.planeEnd) : default;
+            if (previewMap == null || previewSmoothing != settings.smoothing || previewDivision != division)
             {
-                previewMap = LandscapeBuilder.PreviewMap(source, settings.smoothing, PreviewSize);
+                previewMap = LandscapeBuilder.PreviewMap(LandscapeBuilder.Marked(source, settings), settings.smoothing, Preview.MaxSize);
                 previewSmoothing = settings.smoothing;
+                previewDivision = division;
                 previewStale = true;
             }
             if (previewStale || previewTexture == null) PaintPreview();
 
-            float size = Mathf.Clamp(position.width - BarWidth - BarLabelWidth - 44f, 128f, PreviewSize);
+            float size = Mathf.Clamp(position.width - BarWidth - BarLabelWidth - 44f, 128f, Preview.MaxSize);
             using (new EditorGUILayout.HorizontalScope())
             {
                 Rect image = GUILayoutUtility.GetRect(size, size, GUILayout.Width(size), GUILayout.Height(size));
                 GUI.DrawTexture(image, previewTexture, ScaleMode.StretchToFill);
                 DrawBuildArea(image);
                 GUILayout.Space(12f);
-                // A painted map has no cursors: the picture says what is water and plane.
-                if (!Painted) DrawLevels(GUILayoutUtility.GetRect(BarWidth + BarLabelWidth, size, GUILayout.Width(BarWidth + BarLabelWidth), GUILayout.Height(size)));
+                DrawLevels(GUILayoutUtility.GetRect(BarWidth + BarLabelWidth, size, GUILayout.Width(BarWidth + BarLabelWidth), GUILayout.Height(size)));
             }
             EditorGUILayout.LabelField(
                 "Blue is under water and green is the city plane."
-                + (Painted ? "" : " Drag the three cursors on the bar.")
+                + $" Drag the {(settings.waterPlane ? "three" : "two")} cursors on the bar."
+                + (Painted ? " What the picture marks stays as marked." : "")
                 + (shown.waterPlane ? $" Water covers {waterFraction:P0} of the map." : "")
                 + (settings.speckSize > 0 ? " Brighter green is what the speck filter filled." : "")
                 + (buildableFrom > 0f ? " Tinted red is where nothing can be built." : ""),
@@ -224,8 +230,28 @@ namespace Dystopographika
                 $"The yellow square is the {settings.mapSize}% build area, and any fainter squares inside it are the smaller map sizes. The plane covers {planeFraction:P0} of it. The Build area slider sets how much of the map it takes in.",
                 EditorStyles.wordWrappedMiniLabel);
 
-            if (GUILayout.Button(new GUIContent("Export as a painted map", "Saves this map as a picture to paint on in an image editor: blue is water, green is the city plane, and grey is everything else, lighter the higher it is, with mid-grey level with the city. Paint on it in those colours, save it as a PNG, and choose it with Browse above. The landscape is then made as painted.")))
+            if (GUILayout.Button(new GUIContent("Export as a painted map", "Saves this map as a picture to paint on in an image editor: the heightmap in grey, tinted blue where it is under water and green on the city plane. Paint blue or green over anything to make it water or plane, or paint grey to change a height. Save it as a 16-bit PNG and choose it with Browse above.")))
                 ExportPaintedMap();
+            if (Painted && GUILayout.Button(new GUIContent("Convert an old painted map", "For a painted map exported by an earlier version, in which blue and green were flat colours and grey was measured from the city plane. Writes it anew as it is painted now, chooses the new file, and sets the cursors to match.")))
+                ConvertOldPaintedMap();
+        }
+
+        void ConvertOldPaintedMap()
+        {
+            string name = Path.GetFileNameWithoutExtension(settings.heightmapPath) + " converted";
+            string chosen = EditorUtility.SaveFilePanel("Save the converted painted map", FolderOf(settings.heightmapPath), name, "png");
+            if (chosen == "") return;
+            try
+            {
+                LandscapeBuilder.ImportLegacyPaintedMap(settings, settings.heightmapPath, chosen);
+                status = $"Wrote the painted map anew to {chosen} and chose it. The cursors are set to match it.";
+                statusIsError = false;
+            }
+            catch (Exception e)
+            {
+                status = e.Message;
+                statusIsError = true;
+            }
         }
 
         void ExportPaintedMap()
@@ -259,15 +285,13 @@ namespace Dystopographika
             }
             Heightmap filled = LandscapeBuilder.WithoutSpecks(previewMap, source.Width, shown);
             buildableFrom = shown.BuildableFrom;
-            previewTexture.SetPixels32(Preview.Paint(filled, shown.PaintedWater, shown.planeStart, shown.planeEnd, previewMap, buildableFrom));
+            previewTexture.SetPixels32(Preview.Paint(filled, shown.Waterline, shown.planeStart, shown.planeEnd, previewMap, buildableFrom));
             previewTexture.Apply();
-            planeFraction = Preview.PlaneFraction(filled, shown.planeStart, shown.planeEnd, BuildAreaFraction());
-            buildableFraction = Preview.BuildableFraction(filled, buildableFrom, BuildAreaFraction());
-            waterFraction = Preview.WaterFraction(filled, shown.PaintedWater);
+            planeFraction = Preview.PlaneFraction(filled, shown.planeStart, shown.planeEnd, settings.BuildAreaFraction);
+            buildableFraction = Preview.BuildableFraction(filled, buildableFrom, settings.BuildAreaFraction);
+            waterFraction = Preview.WaterFraction(filled, shown.Waterline);
             previewStale = false;
         }
-
-        float BuildAreaFraction() => Mathf.Clamp(settings.buildAreaShare, 0.01f, 1f);
 
         /// <summary>
         /// Outlines the build area the map is made for, in the middle of the map, and
@@ -278,7 +302,7 @@ namespace Dystopographika
             foreach (int size in LandscapeSettings.MapSizes)
             {
                 if (size > settings.mapSize) continue;
-                float edge = image.width * BuildAreaFraction() * LandscapeSettings.BuildAreaScale(size) / LandscapeSettings.BuildAreaScale(settings.mapSize);
+                float edge = image.width * settings.BuildAreaFraction * LandscapeSettings.BuildAreaScale(size) / LandscapeSettings.BuildAreaScale(settings.mapSize);
                 var square = new Rect(image.center.x - edge / 2, image.center.y - edge / 2, edge, edge);
                 Color colour = size == settings.mapSize ? Color.yellow : new Color(1f, 0.92f, 0.016f, 0.4f);
                 EditorGUI.DrawRect(new Rect(square.x, square.y, square.width, 1f), colour);
@@ -316,7 +340,8 @@ namespace Dystopographika
 
                 // The labels, top one first: the highest point, the cursors, the lowest point.
                 // The two ends give their height in the game, measured from the city.
-                var names = new List<string> { $"Top ({InMetres(settings.PeakRise)})" };
+                HeightCurve curve = settings.Curve();
+                var names = new List<string> { $"Top ({InMetres(curve.Evaluate(1f))})" };
                 var colours = new List<Color> { ScaleColour };
                 var tops = new List<float> { bar.y - 2f };
                 for (int i = cursors.Length - 1; i >= (settings.waterPlane ? LandscapeSettings.Water : LandscapeSettings.PlaneStart); i--)
@@ -329,7 +354,7 @@ namespace Dystopographika
                     colours.Add(colour);
                     tops.Add(y - 8f);
                 }
-                names.Add($"Bottom ({InMetres(-settings.BedDrop)})");
+                names.Add($"Bottom ({InMetres(curve.Evaluate(0f))})");
                 colours.Add(ScaleColour);
                 tops.Add(bar.yMax - LabelSpacing);
 
@@ -382,7 +407,7 @@ namespace Dystopographika
             settings.mapSize = EditorGUILayout.IntPopup(
                 new GUIContent("Map size", "The game's map size this landscape is made for. The game never scales a landscape, it only widens the build area, so the map is sized to fill the build area of one size. A 400% map also works at 100% and 200%, where the city sits on the middle of it. A 100% map is offered at 100% only. A 200% map can be chosen at 400% too, but will show bare ground at its edges there. Heights are the same at every size."),
                 settings.mapSize, MapSizeLabels, LandscapeSettings.MapSizes);
-            float share = BuildAreaFraction() * 100f;
+            float share = settings.BuildAreaFraction * 100f;
             float newShare = EditorGUILayout.Slider(new GUIContent("Build area (% of map)", "How much of the map's width the build area covers. At 100 the whole map is the build area. Lower it to leave scenery around the city: at 50 the build area is the middle half."), share, 5f, 100f);
             if (newShare != share) settings.buildAreaShare = newShare / 100f;
             EditorGUILayout.LabelField(" ", $"In the game the map is {InMetres(settings.WorldSize)} wide, and the {settings.mapSize}% build area is {InMetres(settings.BuildArea)}.", EditorStyles.wordWrappedMiniLabel);
@@ -403,7 +428,7 @@ namespace Dystopographika
             using (new EditorGUI.IndentLevelScope())
             {
                 settings.buildableDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(
-                    new GUIContent("Buildable depth margin (m)", "How far below the city plane ground can lie and still be built on, in metres. 0 leaves the city plane and everything above it. In the game, the red crosses over ground that cannot be built on are drawn this far below the city."),
+                    new GUIContent("Buildable depth margin (m)", "How far below the city plane ground can lie and still be built on, in metres. 0 leaves the city plane and everything above it. In the game, the red crosses over ground that cannot be built on are drawn this far below the level buildings stand on."),
                     settings.buildableDepthMetres));
                 if (!showBuildingNote) return;
 
@@ -437,19 +462,13 @@ namespace Dystopographika
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Mapping", EditorStyles.boldLabel);
 
-            // On a painted map the picture says where the plane and the water are, and whether there is water.
-            if (!Painted)
+            CursorSlider(LandscapeSettings.PlaneStart, settings.planeStart, "Plane start", "Heights between plane start and plane end are flattened into the city plane.");
+            CursorSlider(LandscapeSettings.PlaneEnd, settings.planeEnd, "Plane end", "Heights between plane start and plane end are flattened into the city plane.");
+            settings.waterPlane = EditorGUILayout.Toggle(new GUIContent("Water", "Whether the map has water. Off makes a dry map: no water surface, and the water level is ignored."), settings.waterPlane);
+            using (new EditorGUI.IndentLevelScope(1))
             {
-                CursorSlider(LandscapeSettings.PlaneStart, settings.planeStart, "Plane start", "Heights between plane start and plane end are flattened into the city plane.");
-                CursorSlider(LandscapeSettings.PlaneEnd, settings.planeEnd, "Plane end", "Heights between plane start and plane end are flattened into the city plane.");
-                settings.waterPlane = EditorGUILayout.Toggle(new GUIContent("Water", "Whether the map has water. Off makes a dry map: no water surface, and the water level is ignored."), settings.waterPlane);
-            }
-            using (new EditorGUI.IndentLevelScope(Painted ? 0 : 1))
-            {
-                if (!Painted)
-                    using (new EditorGUI.DisabledScope(!settings.waterPlane))
-                        CursorSlider(LandscapeSettings.Water, settings.water, "Water level", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
-                // A painted map has no cursors, and has shores all the same.
+                using (new EditorGUI.DisabledScope(!settings.waterPlane))
+                    CursorSlider(LandscapeSettings.Water, settings.water, "Water level", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
                 using (new EditorGUI.DisabledScope(!shown.waterPlane))
                     settings.smoothShore = EditorGUILayout.Toggle(new GUIContent("Smooth shores", "On, the land comes down to the water in a short slope and the coast is a smooth line. It rounds corners and loses water or land a single heightmap pixel wide. Off, the shore is a cliff and the coast follows the heightmap's pixels in steps."), settings.smoothShore);
             }
@@ -467,18 +486,40 @@ namespace Dystopographika
         /// <summary>A slider with a number box, like Unity's own, but the box takes numbers past the slider's end.</summary>
         void DrawSpeckSize()
         {
-            Rect row = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), new GUIContent("Fill specks under (px)", "Fills small holes in the city plane without blurring anything. Any patch of water, shore or hill smaller than this many heightmap pixels, with plane all the way round it, becomes plane. The preview shows what it filled in a brighter green. 0 is off. The slider stops at " + LargestSpeckOnSlider + ", and the box takes any size. The preview is a smaller picture, so it shows the effect only roughly for limits under about 30."));
-            float box = EditorGUIUtility.fieldWidth;
+            SliderRow(new GUIContent("Fill specks under (px)", "Fills small holes in the city plane without blurring anything. Any patch of water, shore or hill smaller than this many heightmap pixels, with plane all the way round it, becomes plane. The preview shows what it filled in a brighter green. 0 is off. The slider stops at " + LargestSpeckOnSlider + ", and the box takes any size. The preview is a smaller picture than a large heightmap, and shows small limits only roughly."), out Rect slider, out Rect box);
             int onSlider = Mathf.Min(settings.speckSize, LargestSpeckOnSlider);
-            int slid = Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(row.x, row.y, row.width - box - 5f, row.height), onSlider, 0f, LargestSpeckOnSlider));
+            int slid = Mathf.RoundToInt(GUI.HorizontalSlider(slider, onSlider, 0f, LargestSpeckOnSlider));
             if (slid != onSlider) settings.speckSize = slid;
-            settings.speckSize = Mathf.Max(0, EditorGUI.IntField(new Rect(row.xMax - box, row.y, box, row.height), settings.speckSize));
+            settings.speckSize = Mathf.Max(0, EditorGUI.IntField(box, settings.speckSize));
         }
 
+        /// <summary>
+        /// A slider with a number box for one of the cursors. Unlike Unity's own, the box
+        /// moves the cursor only once the number is entered. A number typed digit by
+        /// digit passes through others on the way, 0.35 through 0, and a plane start at
+        /// 0 took the water cursor down with it for good.
+        /// </summary>
         void CursorSlider(int cursor, float value, string label, string tooltip)
         {
-            float changed = EditorGUILayout.Slider(new GUIContent(label, tooltip + " 0 is the heightmap's lowest point, 1 its highest."), value, 0f, 1f);
-            if (changed != value) settings.MoveCursor(cursor, changed);
+            SliderRow(new GUIContent(label, tooltip + " 0 is the heightmap's lowest point, 1 its highest."), out Rect slider, out Rect box);
+            float slid = GUI.HorizontalSlider(slider, value, 0f, 1f);
+            float typed;
+            // The row is indented already, and Unity would indent the box again inside its own space.
+            using (new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel))
+                typed = EditorGUI.DelayedFloatField(box, value);
+
+            // The slider to the nearest thousandth, which is as fine as it can be set.
+            if (slid != value) settings.MoveCursor(cursor, Mathf.Round(slid * 1000f) / 1000f);
+            else if (typed != value) settings.MoveCursor(cursor, typed);
+        }
+
+        /// <summary>Lays out a row the way Unity lays out a slider: the label, the slider, and a number box at the right.</summary>
+        static void SliderRow(GUIContent label, out Rect slider, out Rect box)
+        {
+            Rect row = EditorGUI.PrefixLabel(EditorGUILayout.GetControlRect(), label);
+            float boxWidth = EditorGUIUtility.fieldWidth;
+            slider = new Rect(row.x, row.y, row.width - boxWidth - 5f, row.height);
+            box = new Rect(row.xMax - boxWidth, row.y, boxWidth, row.height);
         }
 
         void DrawMod()
@@ -494,7 +535,10 @@ namespace Dystopographika
             {
                 if (GUILayout.Button(new GUIContent("Load this mod's saved settings", "Brings back the settings the mod was last made with.")))
                 {
-                    settings = LandscapeSettings.Load(settings.modName) ?? settings;
+                    LandscapeSettings saved = LandscapeSettings.Load(settings.modName);
+                    status = saved != null ? "" : $"{settings.PresetPath} cannot be read. Making the landscape again writes a new one.";
+                    statusIsError = saved == null;
+                    settings = saved ?? settings;
                     previewStale = true;
                     GUI.FocusControl(null);
                 }
